@@ -16,5 +16,18 @@ export const changePasswordSchema = z
   })
   .strict();
 
+export const refreshTokenSchema = z
+  .object({
+    refreshToken: z.string().min(20).max(512),
+  })
+  .strict();
+
+export const logoutSchema = z
+  .object({
+    refreshToken: z.string().min(20).max(512).optional(),
+  })
+  .strict();
+
 export type LoginInput = z.infer<typeof loginSchema>;
 export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;
+export type RefreshTokenInput = z.infer<typeof refreshTokenSchema>;

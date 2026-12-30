@@ -5,6 +5,7 @@ import { signAccessToken } from '../utils/jwt';
 import { ARGON_OPTS } from '../utils/password';
 import { logger } from '../utils/logger';
 import { audit } from './audit.service';
+import { issueRefreshToken, revokeAllUserRefreshTokens } from './refreshToken.service';
 import type { ChangePasswordInput, LoginInput } from '../validators/auth.validator';
 
 const MAX_FAILED_ATTEMPTS = 5;
@@ -96,8 +97,11 @@ export async function login(input: LoginInput) {
     .update({ failed_login_attempts: 0, locked_until: null, last_login_at: new Date().toISOString() })
     .eq('id', user.id);
 
+  const refreshToken = await issueRefreshToken(user);
+
   return {
     accessToken: signAccessToken(user),
+    ...(refreshToken ? { refreshToken } : {}),
     mustChangePassword: user.must_change_password, // l'app redirige vers l'écran "nouveau mot de passe"
     user: {
       id: user.id,
@@ -135,7 +139,9 @@ export async function changePassword(userId: string, input: ChangePasswordInput)
   if (error || !updated) throw new AppError(500, 'INTERNAL', 'Erreur interne.');
 
   // Le trigger SQL a incrémenté token_version : toutes les anciennes sessions sont révoquées.
-  // On renvoie un nouveau token pour l'appareil courant.
+  // On révoque aussi tous les refresh tokens existants et on renvoie une nouvelle paire.
+  await revokeAllUserRefreshTokens(updated.id);
+  const refreshToken = await issueRefreshToken(updated);
   await audit({ companyId: updated.company_id, actor: { userId: updated.id, role: updated.role }, action: 'auth.password_changed', targetType: 'user', targetId: updated.id });
-  return { accessToken: signAccessToken(updated) };
+  return { accessToken: signAccessToken(updated), ...(refreshToken ? { refreshToken } : {}) };
 }

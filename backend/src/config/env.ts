@@ -30,6 +30,7 @@ const schema = z.object({
   // TTL long acceptable : chaque requête revérifie le compte en base (révocation instantanée).
   // À remplacer par access court + refresh token si vous voulez durcir davantage.
   ACCESS_TOKEN_TTL: z.string().default('7d'),
+  REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().min(1).max(365).default(30),
 });
 
 const parsed = schema.safeParse(process.env);
