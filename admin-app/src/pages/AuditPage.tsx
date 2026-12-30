@@ -8,13 +8,16 @@ export function AuditPage() {
   const { showToast } = useToast();
   const [logs, setLogs] = useState<AuditLog[]>([]);
   const [actionFilter, setActionFilter] = useState('');
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
       const res = await ApiAudit.list({ limit: 50, action: actionFilter || undefined });
       setLogs(res.items ?? []);
+      setNextCursor(res.nextCursor ?? null);
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Erreur chargement audit', 'error');
     } finally {
@@ -25,6 +28,20 @@ export function AuditPage() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  async function loadMore() {
+    if (!nextCursor || loadingMore) return;
+    setLoadingMore(true);
+    try {
+      const res = await ApiAudit.list({ limit: 50, action: actionFilter || undefined, cursor: nextCursor });
+      setLogs((prev) => [...prev, ...(res.items ?? [])]);
+      setNextCursor(res.nextCursor ?? null);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Erreur chargement audit', 'error');
+    } finally {
+      setLoadingMore(false);
+    }
+  }
 
   function exportCsv() {
     const header = 'Date,Action,Acteur,Cible,Métadonnées\n';
@@ -90,6 +107,13 @@ export function AuditPage() {
             </tbody>
           </table>
         </div>
+        {!loading && nextCursor && (
+          <div style={{ textAlign: 'center', padding: 12 }}>
+            <button type="button" className="btn btn-outline btn-sm" disabled={loadingMore} onClick={loadMore}>
+              {loadingMore ? 'Chargement…' : 'Charger plus'}
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

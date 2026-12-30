@@ -307,13 +307,14 @@ export const ApiShifts = {
 };
 
 export const ApiAbsences = {
-  list: (params: { status?: string; type?: string; storeId?: string; limit?: number } = {}) => {
+  list: (params: { status?: string; type?: string; storeId?: string; page?: number; limit?: number } = {}) => {
     const qs = new URLSearchParams();
     if (params.status) qs.set('status', params.status);
     if (params.type) qs.set('type', params.type);
     if (params.storeId) qs.set('storeId', params.storeId);
+    if (params.page) qs.set('page', String(params.page));
     if (params.limit) qs.set('limit', String(params.limit));
-    return apiFetch<{ items: AbsenceItem[]; total?: number }>(`/absences?${qs}`);
+    return apiFetch<{ items: AbsenceItem[]; total?: number; page?: number; limit?: number }>(`/absences?${qs}`);
   },
   updateStatus: (id: string, status: string, managerNote?: string) =>
     apiFetch(`/absences/${id}/status`, { method: 'PATCH', body: { status, managerNote } }),

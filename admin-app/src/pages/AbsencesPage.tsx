@@ -1,14 +1,38 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ApiAbsences } from '../api/client';
+import { ApiAbsences, ApiOrg } from '../api/client';
 import { Modal } from '../components/Modal';
+import { useAuth } from '../context/useAuth';
 import { useToast } from '../context/ToastContext';
-import type { AbsenceItem } from '../types';
+import type { AbsenceItem, OrgData } from '../types';
 import { formatDateTime } from '../utils/format';
 
+const TYPE_LABELS: Record<string, string> = {
+  late: 'Retard',
+  illness: 'Maladie',
+  family_emergency: 'Urgence familiale',
+  transport: 'Transport',
+  other: 'Autre',
+};
+
+const STATUS_LABELS: Record<string, { label: string; className: string }> = {
+  pending: { label: 'En attente', className: 'badge badge-warning' },
+  acknowledged: { label: 'Pris en compte', className: 'badge badge-info' },
+  justified: { label: 'Justifié', className: 'badge badge-success' },
+  rejected: { label: 'Refusé', className: 'badge badge-danger' },
+};
+
+const PAGE_SIZE = 30;
+
 export function AbsencesPage() {
+  const { isHrAdmin } = useAuth();
   const { showToast } = useToast();
+  const [org, setOrg] = useState<OrgData>({ stores: [], departments: [] });
   const [items, setItems] = useState<AbsenceItem[]>([]);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
   const [statusFilter, setStatusFilter] = useState('');
+  const [typeFilter, setTypeFilter] = useState('');
+  const [storeFilter, setStoreFilter] = useState('');
   const [loading, setLoading] = useState(true);
   const [selected, setSelected] = useState<AbsenceItem | null>(null);
   const [note, setNote] = useState('');
@@ -16,14 +40,25 @@ export function AbsencesPage() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await ApiAbsences.list({ status: statusFilter || undefined, limit: 100 });
-      setItems(res.items ?? []);
+      const [orgRes, absRes] = await Promise.all([
+        ApiOrg.get(),
+        ApiAbsences.list({
+          status: statusFilter || undefined,
+          type: typeFilter || undefined,
+          storeId: storeFilter || undefined,
+          page,
+          limit: PAGE_SIZE,
+        }),
+      ]);
+      setOrg(orgRes);
+      setItems(absRes.items ?? []);
+      setTotal(absRes.total ?? absRes.items?.length ?? 0);
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Erreur chargement', 'error');
     } finally {
       setLoading(false);
     }
-  }, [statusFilter, showToast]);
+  }, [statusFilter, typeFilter, storeFilter, page, showToast]);
 
   useEffect(() => {
     void load();
@@ -40,16 +75,30 @@ export function AbsencesPage() {
     }
   }
 
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+
   return (
     <div>
-      <div className="toolbar">
-        <select className="filter-select" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+      <div className="toolbar" style={{ flexWrap: 'wrap', gap: 10 }}>
+        <select className="filter-select" value={statusFilter} onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }}>
           <option value="">Tous les statuts</option>
           <option value="pending">En attente</option>
           <option value="acknowledged">Pris en compte</option>
           <option value="justified">Justifié</option>
           <option value="rejected">Refusé</option>
         </select>
+        <select className="filter-select" value={typeFilter} onChange={(e) => { setTypeFilter(e.target.value); setPage(1); }}>
+          <option value="">Tous les motifs</option>
+          {Object.entries(TYPE_LABELS).map(([k, label]) => (
+            <option key={k} value={k}>{label}</option>
+          ))}
+        </select>
+        {isHrAdmin && (
+          <select className="filter-select" value={storeFilter} onChange={(e) => { setStoreFilter(e.target.value); setPage(1); }}>
+            <option value="">Tous les magasins</option>
+            {org.stores.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+          </select>
+        )}
         <button type="button" className="btn btn-outline btn-sm" style={{ marginLeft: 'auto' }} onClick={load}>Actualiser</button>
       </div>
 
@@ -75,14 +124,15 @@ export function AbsencesPage() {
               ) : (
                 items.map((item) => {
                   const fullName = `${item.user?.first_name ?? ''} ${item.user?.last_name ?? ''}`.trim() || item.user?.employee_number || '—';
+                  const st = STATUS_LABELS[item.status] ?? { label: item.status, className: 'badge badge-neutral' };
                   return (
                     <tr key={item.id} style={item.status === 'pending' ? { background: 'var(--danger-bg)' } : undefined}>
                       <td style={{ fontWeight: 600 }}>{fullName}</td>
-                      <td><span className="badge badge-neutral">{item.type}</span></td>
+                      <td><span className="badge badge-neutral">{TYPE_LABELS[item.type] ?? item.type}</span></td>
                       <td className="td-muted">{item.store?.name ?? '—'}{item.department?.name ? ` · ${item.department.name}` : ''}</td>
                       <td className="td-muted">{formatDateTime(item.created_at)}</td>
                       <td className="td-muted">{item.estimated_delay_minutes ? `${item.estimated_delay_minutes} min` : 'Journée'}</td>
-                      <td><span className="badge badge-info">{item.status}</span></td>
+                      <td><span className={st.className}>{st.label}</span></td>
                       <td style={{ textAlign: 'right' }}>
                         <button type="button" className="btn btn-outline btn-sm" onClick={() => { setSelected(item); setNote(item.manager_note ?? ''); }}>
                           Traiter
@@ -95,6 +145,15 @@ export function AbsencesPage() {
             </tbody>
           </table>
         </div>
+        {totalPages > 1 && (
+          <div className="pagination" style={{ padding: 12 }}>
+            <span className="pagination-info">Page {page} / {totalPages} ({total})</span>
+            <div className="pagination-btns">
+              <button type="button" className="btn btn-outline btn-sm" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>Précédent</button>
+              <button type="button" className="btn btn-outline btn-sm" disabled={page >= totalPages} onClick={() => setPage((p) => p + 1)}>Suivant</button>
+            </div>
+          </div>
+        )}
       </div>
 
       <Modal open={Boolean(selected)} title="Traiter le signalement" onClose={() => setSelected(null)}>

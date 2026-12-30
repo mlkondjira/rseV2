@@ -36,7 +36,10 @@ export function PostsPage() {
   const [org, setOrg] = useState<OrgData>({ stores: [], departments: [] });
   const [posts, setPosts] = useState<PostItem[]>([]);
   const [scopeFilter, setScopeFilter] = useState('');
+  const [search, setSearch] = useState('');
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const [createOpen, setCreateOpen] = useState(false);
@@ -84,16 +87,40 @@ export function PostsPage() {
     try {
       const [orgRes, feedRes] = await Promise.all([
         ApiOrg.get(),
-        ApiPosts.feed({ limit: 30, scope: scopeFilter || undefined }),
+        ApiPosts.feed({
+          limit: 20,
+          scope: scopeFilter || undefined,
+          q: search.trim() || undefined,
+        }),
       ]);
       setOrg(orgRes);
       setPosts(feedRes.items ?? []);
+      setNextCursor(feedRes.nextCursor ?? null);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erreur de chargement.');
     } finally {
       setLoading(false);
     }
-  }, [scopeFilter]);
+  }, [scopeFilter, search]);
+
+  async function loadMore() {
+    if (!nextCursor || loadingMore) return;
+    setLoadingMore(true);
+    try {
+      const res = await ApiPosts.feed({
+        limit: 20,
+        scope: scopeFilter || undefined,
+        q: search.trim() || undefined,
+        cursor: nextCursor,
+      });
+      setPosts((prev) => [...prev, ...(res.items ?? [])]);
+      setNextCursor(res.nextCursor ?? null);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Erreur de chargement', 'error');
+    } finally {
+      setLoadingMore(false);
+    }
+  }
 
   useEffect(() => {
     void load();
@@ -248,7 +275,15 @@ export function PostsPage() {
 
   return (
     <div>
-      <div className="toolbar">
+      <div className="toolbar" style={{ flexWrap: 'wrap', gap: 10 }}>
+        <div className="search-box">
+          <input
+            type="text"
+            placeholder="Rechercher dans les publications…"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+        </div>
         <select className="filter-select" value={scopeFilter} onChange={(e) => setScopeFilter(e.target.value)}>
           <option value="">Toutes les portées</option>
           <option value="company">Entreprise</option>
@@ -302,6 +337,13 @@ export function PostsPage() {
               </div>
             </div>
           ))
+        )}
+        {!loading && nextCursor && (
+          <div style={{ textAlign: 'center', paddingTop: 6 }}>
+            <button type="button" className="btn btn-outline btn-sm" disabled={loadingMore} onClick={loadMore}>
+              {loadingMore ? 'Chargement…' : 'Charger plus'}
+            </button>
+          </div>
         )}
       </div>
 
