@@ -3,6 +3,7 @@ import type { SessionUser } from '../auth/types';
 
 export interface LoginResponse {
   accessToken: string;
+  refreshToken?: string;
   mustChangePassword: boolean;
   user: SessionUser;
 }
@@ -10,8 +11,13 @@ export interface LoginResponse {
 export const login = (body: { companyCode: string; employeeNumber: string; password: string }) =>
   api<LoginResponse>('/auth/login', { method: 'POST', body, auth: false });
 
+export const logout = (refreshToken?: string) =>
+  refreshToken
+    ? api<{ ok: boolean }>('/auth/logout', { method: 'POST', body: { refreshToken }, auth: false }).catch(() => undefined)
+    : Promise.resolve(undefined);
+
 export const changePassword = (body: { currentPassword: string; newPassword: string }) =>
-  api<{ accessToken: string }>('/auth/change-password', { method: 'POST', body });
+  api<{ accessToken: string; refreshToken?: string }>('/auth/change-password', { method: 'POST', body });
 
 export type OtpChannel = 'whatsapp' | 'sms';
 

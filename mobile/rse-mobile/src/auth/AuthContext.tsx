@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { login as apiLogin, LoginResponse, verifyOtp as apiVerifyOtp } from '../api/auth';
-import { setSessionEndedHandler, setTokenGetter } from '../api/client';
+import { login as apiLogin, LoginResponse, logout as apiLogout, verifyOtp as apiVerifyOtp } from '../api/auth';
+import { setRefreshTokenGetter, setSessionEndedHandler, setTokenGetter, setTokensUpdatedHandler } from '../api/client';
 import { clearSession, loadSession, saveCompanyCode, saveSession } from '../lib/secureStorage';
 import { clearOfflineSchedule } from '../lib/offlineScheduleCache';
 import { clearOfflineFeed } from '../lib/offlineFeedCache';
@@ -17,7 +17,7 @@ interface AuthValue {
   signIn: (input: { companyCode: string; employeeNumber: string; password: string }) => Promise<void>;
   signInWithOtp: (input: { companyCode: string; phone: string; code: string }) => Promise<void>;
   signOut: (notice?: string, opts?: { remote?: boolean }) => Promise<void>;
-  completePasswordChange: (newToken: string) => Promise<void>;
+  completePasswordChange: (newToken: string, newRefreshToken?: string) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthValue | null>(null);
@@ -27,18 +27,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const tokenRef = useRef<string | null>(null); // lu par le client API sans re-render
+  const refreshTokenRef = useRef<string | null>(null);
   const signingOut = useRef(false);
 
   const signOut = useCallback(async (message?: string, opts?: { remote?: boolean }) => {
     if (signingOut.current) return; // évite les boucles (un appel de désinscription qui renverrait un 401)
     signingOut.current = true;
     try {
+      const rt = refreshTokenRef.current ?? undefined;
       // Les horaires personnels en cache ne doivent pas rester sur un téléphone partagé.
       await clearOfflineSchedule();
       await clearOfflineFeed();
       // Désinscrit le téléphone des notifications AVANT d'effacer le token d'accès (téléphones partagés)
       await unregisterCurrentDevice(opts?.remote ?? true);
+      if (opts?.remote ?? true) await apiLogout(rt);
       tokenRef.current = null;
+      refreshTokenRef.current = null;
       setSession(null);
       setNotice(message ?? null);
       setStatus('signedOut');
@@ -50,6 +54,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     setTokenGetter(() => tokenRef.current);
+    setRefreshTokenGetter(() => refreshTokenRef.current);
+    setTokensUpdatedHandler((nextAccess, nextRefresh) => {
+      tokenRef.current = nextAccess;
+      if (nextRefresh) refreshTokenRef.current = nextRefresh;
+      setSession((prev) => {
+        if (!prev) return prev;
+        const next: Session = {
+          ...prev,
+          token: nextAccess,
+          ...(nextRefresh ? { refreshToken: nextRefresh } : {}),
+        };
+        void saveSession(next);
+        return next;
+      });
+    });
     // Offboarding / token révoqué / entreprise suspendue : déconnexion immédiate dès le prochain appel API
     setSessionEndedHandler((code) =>
       signOut(
@@ -64,18 +83,27 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const saved = await loadSession(); // restauration silencieuse au lancement de l'app
       if (saved) {
         tokenRef.current = saved.token;
+        refreshTokenRef.current = saved.refreshToken ?? null;
         setSession(saved);
         setStatus('signedIn');
       } else {
         setStatus('signedOut');
       }
     })();
+
+    return () => setTokensUpdatedHandler(null);
   }, [signOut]);
 
   /** Ouverture de session commune au mot de passe et au code reçu par téléphone. */
   const startSession = useCallback(async (res: LoginResponse, companyCode: string) => {
-    const next: Session = { token: res.accessToken, user: res.user, mustChangePassword: res.mustChangePassword };
+    const next: Session = {
+      token: res.accessToken,
+      ...(res.refreshToken ? { refreshToken: res.refreshToken } : {}),
+      user: res.user,
+      mustChangePassword: res.mustChangePassword,
+    };
     tokenRef.current = next.token;
+    refreshTokenRef.current = next.refreshToken ?? null;
     await Promise.all([saveSession(next), saveCompanyCode(companyCode)]);
     setNotice(null);
     setSession(next);
@@ -92,12 +120,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [startSession],
   );
 
-  const completePasswordChange = useCallback(async (newToken: string) => {
-    // Le serveur a révoqué les anciens tokens : on adopte immédiatement le nouveau
+  const completePasswordChange = useCallback(async (newToken: string, newRefreshToken?: string) => {
+    // Le serveur a révoqué les anciens tokens : on adopte immédiatement la nouvelle paire
     setSession((prev) => {
       if (!prev) return prev;
-      const next = { ...prev, token: newToken, mustChangePassword: false };
+      const next: Session = {
+        ...prev,
+        token: newToken,
+        ...(newRefreshToken ? { refreshToken: newRefreshToken } : {}),
+        mustChangePassword: false,
+      };
       tokenRef.current = newToken;
+      if (newRefreshToken) refreshTokenRef.current = newRefreshToken;
       void saveSession(next);
       return next;
     });

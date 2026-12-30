@@ -39,8 +39,8 @@ export function ChangePasswordScreen({ onClose }: { onClose?: () => void } = {})
 
     setLoading(true);
     try {
-      const { accessToken } = await changePassword({ currentPassword, newPassword });
-      await completePasswordChange(accessToken); // le root bascule vers l'app
+      const { accessToken, refreshToken } = await changePassword({ currentPassword, newPassword });
+      await completePasswordChange(accessToken, refreshToken); // le root bascule vers l'app
       onClose?.();
     } catch (e) {
       const d = describeError(e);

@@ -12,6 +12,7 @@ export interface SessionUser {
 
 export interface Session {
   token: string;
+  refreshToken?: string;
   user: SessionUser;
   mustChangePassword: boolean; // mot de passe temporaire : écran de changement obligatoire
 }
