@@ -10,6 +10,7 @@ import { PushBanner } from '../components/PushBanner';
 import { ScopeTabs, TabDef } from '../components/ScopeTabs';
 import { colors } from '../components/ui';
 import { useReadReceipts } from '../feed/useReadReceipts';
+import { useAndroidBack, useWebHashSync } from '../lib/navigation';
 import { usePush } from '../push/usePush';
 import { useRealtime } from '../realtime/useRealtime';
 import { PublishScreen } from './PublishScreen';
@@ -178,6 +179,51 @@ export function FeedScreen() {
   });
 
   const canPublish = user.role === 'hr_admin' || user.role === 'store_manager';
+
+  const activeOverlay = passwordChangeOpen
+    ? 'password'
+    : accountOpen
+      ? 'account'
+      : publishing
+        ? 'publish'
+        : scheduleWeek !== null
+          ? 'schedule'
+          : reportingAbsence
+            ? 'absence'
+            : showingEmergency
+              ? 'emergency'
+              : managerInboxOpen
+                ? 'inbox'
+                : null;
+
+  const closeTopOverlay = useCallback(() => {
+    if (passwordChangeOpen) setPasswordChangeOpen(false);
+    else if (accountOpen) {
+      setAccountOpen(false);
+      setConfirmSignOut(false);
+    } else if (publishing) setPublishing(false);
+    else if (scheduleWeek !== null) setScheduleWeek(null);
+    else if (reportingAbsence) setReportingAbsence(false);
+    else if (showingEmergency) setShowingEmergency(false);
+    else if (managerInboxOpen) {
+      setManagerInboxOpen(false);
+      void refreshManagerTaskCount();
+    }
+  }, [passwordChangeOpen, accountOpen, publishing, scheduleWeek, reportingAbsence, showingEmergency, managerInboxOpen, refreshManagerTaskCount]);
+
+  useAndroidBack(activeOverlay !== null, closeTopOverlay);
+
+  const handleWebRouteChange = useCallback((route: string | null) => {
+    setPasswordChangeOpen(route === 'password');
+    setAccountOpen(route === 'account');
+    setPublishing(route === 'publish' && canPublish);
+    setScheduleWeek(route === 'schedule' ? '' : null);
+    setReportingAbsence(route === 'absence');
+    setShowingEmergency(route === 'emergency');
+    setManagerInboxOpen(route === 'inbox' && user.role === 'store_manager');
+  }, [canPublish, user.role]);
+
+  useWebHashSync(activeOverlay, handleWebRouteChange);
 
   return (
     <SafeAreaView style={s.safe}>

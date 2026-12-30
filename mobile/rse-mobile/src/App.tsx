@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { ActivityIndicator, Platform, StyleSheet, View } from 'react-native';
 import { AuthProvider, useAuth } from './auth/AuthContext';
 import { colors } from './components/ui';
+import { useAndroidBack } from './lib/navigation';
 import { ChangePasswordScreen } from './screens/ChangePasswordScreen';
 import { FeedScreen } from './screens/FeedScreen';
 import { LoginScreen } from './screens/LoginScreen';
@@ -10,6 +11,8 @@ import { OtpLoginScreen } from './screens/OtpLoginScreen';
 function Root() {
   const { status, session } = useAuth();
   const [useOtp, setUseOtp] = useState(false); // méthode de connexion choisie (matricule ou téléphone)
+
+  useAndroidBack(status === 'signedOut' && useOtp, () => setUseOtp(false));
 
   if (status === 'loading') {
     return (
