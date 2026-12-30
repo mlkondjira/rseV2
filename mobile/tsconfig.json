@@ -1,0 +1,5 @@
+{
+  "extends": "./rse-mobile/tsconfig.json"
+}
+
+

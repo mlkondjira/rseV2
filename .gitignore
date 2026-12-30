@@ -1,0 +1,33 @@
+# Dependencies
+node_modules/
+
+# Build outputs
+dist/
+build/
+.expo/
+*.tsbuildinfo
+
+# Environment & secrets (NEVER commit real secrets)
+.env
+.env.*
+!.env.example
+!.env.test.example
+**/.env
+**/.env.*
+!**/.env.example
+!**/.env.test.example
+
+# Firebase / native credentials
+**/google-services.json
+**/GoogleService-Info.plist
+**/*-firebase-adminsdk-*.json
+
+# Supabase local temp state
+**/supabase/.temp/
+
+# Logs & OS files
+*.log
+.DS_Store
+Thumbs.db
+.check/
+tsconfig.check.json

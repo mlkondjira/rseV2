@@ -1,0 +1,4 @@
+matricule;prenom;nom;telephone;poste;role;code_magasin;rayon
+10452;Awa;Ndiaye;77 123 45 67;Caissière;employe;DKR01;Caisses
+10453;Moussa;Diop;78 234 56 78;Rayonniste;employe;DKR01;Fruits et légumes
+10454;Fatou;Sow;;Chef de magasin;manager;DKR01;

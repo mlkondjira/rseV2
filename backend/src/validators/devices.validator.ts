@@ -1,0 +1,10 @@
+import { z } from 'zod';
+
+export const registerDeviceSchema = z
+  .object({
+    fcmToken: z.string().min(20).max(4096),
+    platform: z.enum(['android', 'ios']),
+  })
+  .strict();
+
+export const unregisterDeviceSchema = z.object({ fcmToken: z.string().min(20).max(4096) }).strict();
