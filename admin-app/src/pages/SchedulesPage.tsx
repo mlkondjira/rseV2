@@ -107,17 +107,23 @@ export function SchedulesPage() {
   async function handleSaveShift(e: React.FormEvent) {
     e.preventDefault();
     try {
-      const payload = {
+      const basePayload = {
         userId: shiftForm.userId,
-        storeId: shiftForm.storeId || undefined,
         date: shiftForm.date,
         startTime: shiftForm.startTime,
         endTime: shiftForm.endTime,
         breakMinutes: Number(shiftForm.breakMinutes) || 0,
-        roleLabel: shiftForm.roleLabel.trim() || undefined,
+        roleLabel: shiftForm.roleLabel.trim() || null,
       };
-      if (editingShift) await ApiShifts.update(editingShift.id, payload);
-      else await ApiShifts.create(payload);
+      if (editingShift) {
+        await ApiShifts.update(editingShift.id, basePayload);
+      } else {
+        await ApiShifts.create({
+          ...basePayload,
+          storeId: shiftForm.storeId || undefined,
+          roleLabel: basePayload.roleLabel ?? undefined,
+        });
+      }
       showToast(editingShift ? 'Shift mis à jour' : 'Shift créé', 'success');
       setShiftModalOpen(false);
       await load();
