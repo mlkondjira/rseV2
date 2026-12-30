@@ -58,7 +58,7 @@ export function EngagementBar({ post, readOnly = false }: { post: Post; readOnly
 
   let total = 0; // boucle explicite : reduce() sur des valeurs possiblement undefined est source d'erreurs de typage
   for (const n of Object.values(eng.reactionCounts)) total += n ?? 0;
-  const top = (Object.entries(eng.reactionCounts) as Array<[ReactionType, number]>)
+  const top = (Object.entries(eng.reactionCounts) as [ReactionType, number][])
     .filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([t]) => emojiOf(t)).join('');
   const mine = eng.myReaction ? REACTIONS.find((r) => r.type === eng.myReaction)! : null;
   const canComment = post.allowComments || eng.commentCount > 0;

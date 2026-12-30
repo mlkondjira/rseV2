@@ -295,7 +295,11 @@ export function PublishScreen({ onClose, onPublished }: { onClose: () => void; o
             title={picker === 'store' ? 'Choisir un magasin' : 'Choisir un rayon'}
             options={pickerOptions}
             onClose={() => setPicker(null)}
-            onSelect={(o) => { picker === 'store' ? setStoreId(o.id) : setDepartmentId(o.id); setPicker(null); }}
+            onSelect={(o) => {
+              if (picker === 'store') setStoreId(o.id);
+              else setDepartmentId(o.id);
+              setPicker(null);
+            }}
           />
         )}
       </SafeAreaView>

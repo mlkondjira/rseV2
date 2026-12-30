@@ -1,5 +1,3 @@
-import { api } from '../api/client';
-
 /** Version Web : pas de canal de notification système */
 export async function ensureChannels(): Promise<void> {}
 

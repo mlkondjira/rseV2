@@ -83,7 +83,7 @@ export interface CreatePostPayload {
   isPinned: boolean;
   allowComments: boolean;
   requiresAcknowledgement?: boolean;
-  media: Array<{ type: 'image' | 'video' | 'pdf'; storagePath: string; mimeType: string; sizeBytes: number; durationSec?: number }>;
+  media: { type: 'image' | 'video' | 'pdf'; storagePath: string; mimeType: string; sizeBytes: number; durationSec?: number }[];
 }
 export const createPost = (body: CreatePostPayload) => api<{ id: string }>('/posts', { method: 'POST', body });
 

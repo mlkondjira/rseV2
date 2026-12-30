@@ -3,7 +3,6 @@ import {
   ActivityIndicator,
   Alert,
   Modal,
-  Platform,
   Pressable,
   SafeAreaView,
   ScrollView,
@@ -24,12 +23,12 @@ interface Props {
   onClose: () => void;
 }
 
-const TYPE_OPTIONS: Array<{
+const TYPE_OPTIONS: {
   type: AbsenceType;
   icon: string;
   label: string;
   desc: string;
-}> = [
+}[] = [
   { type: 'late', icon: '⏱️', label: 'J’ai du retard', desc: 'Prévenir de votre heure d’arrivée' },
   { type: 'illness', icon: '🤒', label: 'Maladie / Santé', desc: 'Arrêt maladie ou indisposition' },
   { type: 'transport', icon: '🚆', label: 'Transport / Trafic', desc: 'Panne, grève, embouteillage' },

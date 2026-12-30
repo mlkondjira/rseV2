@@ -51,7 +51,8 @@ export function ManagerInboxScreen({ onClose, onTasksChanged }: Props) {
   const [confirming, setConfirming] = useState<{ id: string; decision: Decision } | null>(null);
 
   const load = useCallback(async (pull = false) => {
-    pull ? setRefreshing(true) : setLoading(true);
+    if (pull) setRefreshing(true);
+    else setLoading(true);
     setError(null);
     try {
       const [absenceResult, swapResult] = await Promise.all([

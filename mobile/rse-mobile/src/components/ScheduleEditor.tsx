@@ -29,7 +29,6 @@ export function ScheduleEditor(
   { week, schedule, onClose, onSaved }: { week: string; schedule?: Schedule; onClose: () => void; onSaved: (s: Schedule) => void },
 ) {
   const { session } = useAuth();
-  const isHr = session!.user.role === 'hr_admin';
   const isDepartmentManager = session!.user.role === 'store_manager' && !!session!.user.departmentId;
   const editing = !!schedule;
 

@@ -35,7 +35,8 @@ export function EmergencyScreen({ onClose }: Props) {
   const [activeCategory, setActiveCategory] = useState<string>('all');
 
   async function load(pull = false) {
-    pull ? setRefreshing(true) : setLoading(true);
+    if (pull) setRefreshing(true);
+    else setLoading(true);
     setError(null);
     try {
       const data = await listEmergencyContacts();
@@ -60,7 +61,6 @@ export function EmergencyScreen({ onClose }: Props) {
     });
   }
 
-  const ssts = contacts.filter((c) => c.category === 'sst');
   const duties = contacts.filter((c) => c.isDuty);
   const filtered = activeCategory === 'all'
     ? contacts

@@ -2,7 +2,7 @@ import { api } from './client';
 
 export type ReactionType = 'like' | 'love' | 'clap' | 'wow' | 'sad';
 
-export const REACTIONS: Array<{ type: ReactionType; emoji: string; label: string }> = [
+export const REACTIONS: { type: ReactionType; emoji: string; label: string }[] = [
   { type: 'like', emoji: '👍', label: 'J’aime' },
   { type: 'love', emoji: '❤️', label: 'J’adore' },
   { type: 'clap', emoji: '👏', label: 'Bravo' },

@@ -27,7 +27,8 @@ export function CommentsSheet({ postId, allowComments, onClose, onCountChange }:
   const [sending, setSending] = useState(false);
 
   const load = useCallback(async (cursor?: string) => {
-    cursor ? setLoadingMore(true) : setLoading(true);
+    if (cursor) setLoadingMore(true);
+    else setLoading(true);
     setError(null);
     try {
       const page = await listComments(postId, cursor);

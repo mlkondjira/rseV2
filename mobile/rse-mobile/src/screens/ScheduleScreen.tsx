@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
-  Image,
   Linking,
   Modal,
   Pressable,
@@ -15,10 +14,8 @@ import {
   View,
 } from 'react-native';
 import {
-  deleteSchedule,
   listSchedules,
   Schedule,
-  updateSchedule,
 } from '../api/schedules';
 import {
   acknowledgeShift,
@@ -76,7 +73,8 @@ export function ScheduleScreen({ initialWeek, onClose }: { initialWeek?: string;
 
   const loadData = useCallback(async (pull = false) => {
     const id = ++requestId.current;
-    pull ? setRefreshing(true) : setLoading(true);
+    if (pull) setRefreshing(true);
+    else setLoading(true);
     setError(null);
     if (!pull) {
       setMyShifts([]);

@@ -10,7 +10,7 @@ export const requestUploadUrl = (body: { mimeType: string; sizeBytes: number }) 
   api<UploadUrl>('/media/upload-url', { method: 'POST', body });
 
 export interface Org {
-  stores: Array<{ id: string; name: string; code: string }>;
-  departments: Array<{ id: string; name: string; storeId: string }>;
+  stores: { id: string; name: string; code: string }[];
+  departments: { id: string; name: string; storeId: string }[];
 }
 export const getOrg = () => api<Org>('/org');
