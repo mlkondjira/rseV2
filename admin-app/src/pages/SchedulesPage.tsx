@@ -5,6 +5,7 @@ import { useAuth } from '../context/useAuth';
 import { useToast } from '../context/ToastContext';
 import type { Employee, OrgData, ScheduleDoc, ShiftItem, ShiftSwap } from '../types';
 import { formatDate, getMondayIso } from '../utils/format';
+import { buildWeeklyMatrixCsv, normalizeShiftCsv } from '../utils/shiftMatrixCsv';
 
 export function SchedulesPage() {
   const { user, isManager, isHrAdmin } = useAuth();
@@ -33,6 +34,7 @@ export function SchedulesPage() {
   });
 
   const [importOpen, setImportOpen] = useState(false);
+  const [importWeekDate, setImportWeekDate] = useState(getMondayIso());
   const [importCsv, setImportCsv] = useState('');
   const [importErrors, setImportErrors] = useState<Array<{ line: number; employeeNumber: string; field: string; message: string }>>([]);
   const [importPreview, setImportPreview] = useState<{
@@ -135,20 +137,13 @@ export function SchedulesPage() {
     }
   }
 
-  function downloadShiftCsvTemplate() {
-    const sampleDate = weekStart || getMondayIso();
-    const firstEmp = users[0]?.employeeNumber || 'E001';
-    const secondEmp = users[1]?.employeeNumber || 'E002';
-    const csv = [
-      'matricule;date;debut;fin;pause_minutes;poste;notes',
-      `${firstEmp};${sampleDate};08:00;16:00;30;Caisse;Ouverture caisse`,
-      `${secondEmp};${sampleDate};09:00;17:00;45;Mise en rayon;`,
-    ].join('\n');
-    const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8' });
+  function downloadWeeklyMatrixTemplate() {
+    const { csv, mondayIso } = buildWeeklyMatrixCsv(importWeekDate, users, org.departments);
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'modele-import-shifts.csv';
+    a.download = `planning-semaine-${mondayIso}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   }
@@ -168,8 +163,15 @@ export function SchedulesPage() {
 
   async function handleDryRunImport() {
     setImportErrors([]);
+    const normalized = normalizeShiftCsv(importCsv);
+    if (normalized.warnings.length > 0) {
+      setImportPreview(null);
+      setImportErrors(normalized.warnings.map((message, idx) => ({ line: idx + 1, employeeNumber: '—', field: 'grille', message })));
+      showToast('Certaines cellules de la grille semaine sont invalides.', 'error');
+      return;
+    }
     try {
-      const res = await ApiShifts.importCsv(importCsv, true);
+      const res = await ApiShifts.importCsv(normalized.csv, true);
       setImportPreview({ total: res.total ?? 0, preview: res.preview ?? [] });
     } catch (err) {
       setImportPreview(null);
@@ -181,10 +183,16 @@ export function SchedulesPage() {
   }
 
   async function handleImportShifts() {
+    const normalized = normalizeShiftCsv(importCsv);
+    if (normalized.warnings.length > 0) {
+      setImportErrors(normalized.warnings.map((message, idx) => ({ line: idx + 1, employeeNumber: '—', field: 'grille', message })));
+      showToast('Corrigez les cellules invalides avant d’importer.', 'error');
+      return;
+    }
     if (!window.confirm('Importer tous les shifts valides de ce CSV ?')) return;
     setImportErrors([]);
     try {
-      const res = await ApiShifts.importCsv(importCsv, false);
+      const res = await ApiShifts.importCsv(normalized.csv, false);
       showToast(`${res.created ?? 0} shifts importés`, 'success');
       setImportOpen(false);
       setImportCsv('');
@@ -375,14 +383,22 @@ export function SchedulesPage() {
         </form>
       </Modal>
 
-      <Modal open={importOpen} title="Import CSV de shifts" large onClose={() => setImportOpen(false)}>
+      <Modal open={importOpen} title="Import CSV de shifts (Grille semaine)" large onClose={() => setImportOpen(false)}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div style={{ padding: 12, background: 'var(--bg)', borderRadius: 8, border: '1px solid var(--border)', fontSize: 13 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 6 }}>
-              <strong>Format attendu (séparateur ; ou ,)</strong>
-              <div style={{ display: 'flex', gap: 8 }}>
-                <button type="button" className="btn btn-outline btn-sm" onClick={downloadShiftCsvTemplate}>
-                  ⬇ Télécharger le modèle CSV
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 8 }}>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 600 }}>
+                Semaine du :
+                <input
+                  type="date"
+                  className="filter-select"
+                  value={importWeekDate}
+                  onChange={(e) => setImportWeekDate(e.target.value)}
+                />
+              </label>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <button type="button" className="btn btn-primary btn-sm" onClick={downloadWeeklyMatrixTemplate}>
+                  ⬇ Générer grille semaine (.csv)
                 </button>
                 <label className="btn btn-outline btn-sm" style={{ cursor: 'pointer' }}>
                   📂 Charger un fichier .csv
@@ -391,8 +407,8 @@ export function SchedulesPage() {
               </div>
             </div>
             <div style={{ color: 'var(--text-muted)', lineHeight: 1.5 }}>
-              Colonnes obligatoires : <code>matricule</code>, <code>date</code> (AAAA-MM-JJ), <code>debut</code> (HH:MM), <code>fin</code> (HH:MM).<br />
-              Optionnelles : <code>pause_minutes</code>, <code>poste</code>, <code>notes</code>. Chaque collaborateur doit appartenir à votre magasin/rayon.
+              1. Choisissez une date et téléchargez la <strong>grille semaine</strong> (1 ligne par collaborateur, colonnes Lundi → Dimanche).<br />
+              2. Modifiez les créneaux dans Excel (<code>08H-16H</code>, <code>06H30-13H</code>, <code>17H-00H</code>, <code>REPOS</code> ou <code>CONGE</code>), puis réimportez le fichier ici.
             </div>
           </div>
 
