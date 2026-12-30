@@ -6,8 +6,7 @@ Application mobile Expo, portail RH web statique et API Node.js/TypeScript. L’
 
 - `backend/` : API REST `/api/v1`, Socket.IO, migrations SQL et intégrations Supabase/Firebase.
 - `mobile/rse-mobile/` : application Expo (Android, iOS et Web).
-- `admin-app/` : nouveau portail RH React + Vite + TypeScript (recommandé).
-- `admin/` : ancien portail RH statique conservé temporairement pendant la transition.
+- `admin-app/` : portail RH React + Vite + TypeScript ; son origine doit être autorisée dans CORS.
 - `render.yaml` : blueprint pour héberger l’API sur Render. La base et le stockage restent sur Supabase.
 
 ## Démarrage local
@@ -28,7 +27,7 @@ Les données de démonstration sont créées uniquement si vous exécutez explic
 3. Depuis `backend/`, définissez temporairement `DATABASE_URL` avec l’URL PostgreSQL de production, puis exécutez `npm ci && npm run migrate`. Le script applique les migrations du dossier `backend/migrations/` dans l’ordre. Gardez cette URL hors des logs et ne la mettez pas dans l’application mobile.
 4. Dans les secrets de l’hébergeur, configurez `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `JWT_SECRET`, `CORS_ORIGINS` et `OTP_PEPPER`. Ajoutez Twilio ou WhatsApp si la connexion OTP par téléphone doit envoyer des codes. Configurez Firebase avant d’activer le push.
 5. Après attribution du domaine API en HTTPS, mettez `EXPO_PUBLIC_API_URL=https://api.votre-domaine.fr/api/v1` dans `mobile/rse-mobile/.env` et dans les variables de build Expo/EAS. Reconstruisez l’application mobile après changement de cette URL.
-6. Hébergez `admin/` sur un service de site statique avec HTTPS. Ajoutez son origine exacte à `CORS_ORIGINS` (par exemple `https://rh.votre-domaine.fr`, sans chemin), puis redéployez l’API. Pour une origine d’API distincte, renseignez la balise `meta[name="rse-api-base"]` de `admin/index.html` avec `https://api.votre-domaine.fr/api/v1`.
+6. Déployez `admin-app/` (`npm ci && npm run build`, dossier publié `dist/`) sur un service de site statique avec HTTPS. Ajoutez son origine exacte à `CORS_ORIGINS` (par exemple `https://rh.votre-domaine.fr`, sans chemin), puis redéployez l’API. Configurez `VITE_API_URL=https://api.votre-domaine.fr/api/v1` (ou la balise `meta[name="rse-api-base"]` de `admin-app/index.html`) si l’API est sur une origine distincte. Les en-têtes de sécurité/CSP sont fournis dans `admin-app/public/_headers`.
 
 Les noms des variables, leur emplacement et les exemples de valeurs sont détaillés dans [backend/README.md](backend/README.md) et [mobile/rse-mobile/README.md](mobile/rse-mobile/README.md). Les secrets ne doivent jamais être préfixés `EXPO_PUBLIC_` ni intégrés au dépôt : les variables Expo publiques sont visibles dans le binaire mobile.
 
