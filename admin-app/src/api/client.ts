@@ -280,12 +280,13 @@ export const ApiSchedules = {
 };
 
 export const ApiShifts = {
-  list: (params: { storeId?: string; startDate?: string; endDate?: string } = {}) => {
+  list: async (params: { storeId?: string; startDate?: string; endDate?: string } = {}): Promise<{ items: ShiftItem[] }> => {
     const qs = new URLSearchParams();
     if (params.storeId) qs.set('storeId', params.storeId);
     if (params.startDate) qs.set('startDate', params.startDate);
     if (params.endDate) qs.set('endDate', params.endDate);
-    return apiFetch<{ items: ShiftItem[] }>(`/shifts?${qs}`);
+    const res = await apiFetch<ShiftItem[] | { items: ShiftItem[] }>(`/shifts?${qs}`);
+    return Array.isArray(res) ? { items: res } : res;
   },
   create: (data: Record<string, unknown>) => apiFetch<ShiftItem>('/shifts', { method: 'POST', body: data }),
   importCsv: (csv: string, dryRun = false) =>
@@ -296,11 +297,12 @@ export const ApiShifts = {
     }>(`/shifts/import?dryRun=${dryRun}`, { method: 'POST', body: csv, isText: true }),
   update: (id: string, data: Record<string, unknown>) => apiFetch<ShiftItem>(`/shifts/${id}`, { method: 'PATCH', body: data }),
   delete: (id: string) => apiFetch(`/shifts/${id}`, { method: 'DELETE' }),
-  listSwaps: (params: { status?: string; scope?: 'mine' | 'open' | 'managed' } = {}) => {
+  listSwaps: async (params: { status?: string; scope?: 'mine' | 'open' | 'managed' } = {}): Promise<{ items: ShiftSwap[] }> => {
     const qs = new URLSearchParams();
     if (params.status) qs.set('status', params.status);
     if (params.scope) qs.set('scope', params.scope);
-    return apiFetch<{ items: ShiftSwap[] }>(`/shifts/swaps?${qs}`);
+    const res = await apiFetch<ShiftSwap[] | { items: ShiftSwap[] }>(`/shifts/swaps?${qs}`);
+    return Array.isArray(res) ? { items: res } : res;
   },
   decideSwap: (id: string, status: 'approved' | 'rejected', managerComment?: string) =>
     apiFetch(`/shifts/swaps/${id}/decide`, { method: 'POST', body: { status, managerComment } }),

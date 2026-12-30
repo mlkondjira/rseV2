@@ -250,7 +250,14 @@ export function SchedulesPage() {
           {org.stores.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
         </select>
         {tab !== 'swaps' && (
-          <input type="date" className="filter-select" value={weekStart} onChange={(e) => setWeekStart(e.target.value)} />
+          <input
+            type="date"
+            className="filter-select"
+            value={weekStart}
+            onChange={(e) => {
+              if (e.target.value) setWeekStart(getMondayIso(new Date(`${e.target.value}T00:00:00`)));
+            }}
+          />
         )}
         {tab === 'shifts' && canManage && (
           <div style={{ marginLeft: 'auto', display: 'flex', gap: 8 }}>
