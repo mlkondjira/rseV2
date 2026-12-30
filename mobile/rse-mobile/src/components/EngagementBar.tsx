@@ -5,6 +5,7 @@ import type { Post } from '../api/posts';
 import { describeError } from '../auth/errorMessages';
 import { subscribeEngagement } from '../realtime/bus';
 import { CommentsSheet } from './CommentsSheet';
+import { AppIcon } from './AppIcon';
 import { colors } from './ui';
 
 type Eng = Pick<Engagement, 'reactionCounts' | 'myReaction' | 'commentCount'>;
@@ -100,9 +101,17 @@ export function EngagementBar({ post, readOnly = false }: { post: Post; readOnly
         >
           <View style={s.actionContent}>
             <View style={s.actionMainRow}>
-              <Text style={[s.likeGlyph, mine?.type === 'like' && s.likeGlyphLiked, !!mine && mine.type !== 'like' && s.likeGlyphActive]}>
-                {mine?.type === 'like' ? '♥' : mine ? mine.emoji : '♡'}
-              </Text>
+              {mine && mine.type !== 'like' ? (
+                <Text style={s.likeEmoji}>{mine.emoji}</Text>
+              ) : (
+                <AppIcon
+                  name="heart"
+                  size={18}
+                  color={mine?.type === 'like' ? '#E23D58' : '#64766C'}
+                  filled={mine?.type === 'like'}
+                  strokeWidth={2}
+                />
+              )}
               <Text style={[s.actionText, !!mine && s.actionTextActive, mine?.type === 'like' && s.likeTextLiked]}>
                 {mine ? mine.label : 'J’aime'}
               </Text>
@@ -118,7 +127,7 @@ export function EngagementBar({ post, readOnly = false }: { post: Post; readOnly
             style={({ pressed }) => [s.action, pressed && s.pressed]}
           >
             <View style={s.actionMainRow}>
-              <Text style={s.commentGlyph}>▱</Text>
+              <AppIcon name="comment" size={18} color="#64766C" strokeWidth={2} />
               <Text style={s.actionText}>{post.allowComments ? 'Commenter' : 'Commentaires'}</Text>
             </View>
           </Pressable>
@@ -157,11 +166,8 @@ const s = StyleSheet.create({
   actionTextActive: { color: '#176B5B' },
   actionContent: { alignItems: 'center', justifyContent: 'center', gap: 2 },
   actionMainRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7 },
-  likeGlyph: { fontSize: 21, lineHeight: 23, color: '#64766C' },
-  likeGlyphActive: { color: '#176B5B' },
-  likeGlyphLiked: { color: '#E23D58' },
+  likeEmoji: { fontSize: 18, lineHeight: 21 },
   likeTextLiked: { color: '#D8334F' },
-  commentGlyph: { fontSize: 19, lineHeight: 22, color: '#64766C', fontWeight: '700' },
   actionHint: { fontSize: 10, color: '#84938B', fontWeight: '600' },
   error: { color: colors.danger, fontSize: 13, marginTop: 6 },
 });

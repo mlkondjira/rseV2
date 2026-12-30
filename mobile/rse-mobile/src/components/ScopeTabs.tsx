@@ -18,11 +18,12 @@ export function ScopeTabs(
             onPress={() => onChange(t.key)}
             accessibilityRole="tab"
             accessibilityState={{ selected }}
-            style={[s.tab, selected && s.tabSelected]}
+            style={({ pressed }) => [s.tab, selected && s.tabSelected, pressed && { opacity: 0.8 }]}
           >
-            <Text style={[s.label, selected && s.labelSelected]}>
-              {t.label}{(badges?.[t.key] ?? 0) > 0 ? ' ●' : ''}
-            </Text>
+            <View style={s.tabInner}>
+              <Text style={[s.label, selected && s.labelSelected]}>{t.label}</Text>
+              {(badges?.[t.key] ?? 0) > 0 && <View style={s.dot} />}
+            </View>
           </Pressable>
         );
       })}
@@ -31,9 +32,11 @@ export function ScopeTabs(
 }
 
 const s = StyleSheet.create({
-  row: { flexDirection: 'row', marginHorizontal: 20, marginVertical: 12, backgroundColor: colors.surface, borderRadius: 14, padding: 4 },
-  tab: { flex: 1, minHeight: 42, alignItems: 'center', justifyContent: 'center', borderRadius: 11 },
-  tabSelected: { backgroundColor: colors.card, shadowColor: '#101828', shadowOpacity: 0.08, shadowRadius: 5, elevation: 2 },
+  row: { flexDirection: 'row', marginHorizontal: 16, marginVertical: 12, backgroundColor: '#EAEFF5', borderRadius: 15, padding: 4 },
+  tab: { flex: 1, minHeight: 40, alignItems: 'center', justifyContent: 'center', borderRadius: 12 },
+  tabSelected: { backgroundColor: colors.card, shadowColor: '#101828', shadowOpacity: 0.08, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 2 },
+  tabInner: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   label: { fontSize: 13, fontWeight: '600', color: colors.muted },
   labelSelected: { color: colors.text, fontWeight: '800' },
+  dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: colors.primary },
 });

@@ -6,6 +6,7 @@ import { getPendingTeamAbsences } from '../api/absences';
 import { listShiftSwaps } from '../api/shifts';
 import { useAuth } from '../auth/AuthContext';
 import { FeedList } from '../components/FeedList';
+import { AppIcon, type AppIconName } from '../components/AppIcon';
 import { PushBanner } from '../components/PushBanner';
 import { ScopeTabs, TabDef } from '../components/ScopeTabs';
 import { colors } from '../components/ui';
@@ -271,8 +272,14 @@ export function FeedScreen() {
       </View>
 
       {canPublish && (
-        <Pressable onPress={() => setPublishing(true)} accessibilityRole="button" accessibilityLabel="Nouvelle publication" style={s.fab}>
-          <Text style={s.fabText}>＋ Publier</Text>
+        <Pressable
+          onPress={() => setPublishing(true)}
+          accessibilityRole="button"
+          accessibilityLabel="Nouvelle publication"
+          style={({ pressed }) => [s.fab, pressed && s.fabPressed]}
+        >
+          <AppIcon name="plus" size={18} color="#fff" strokeWidth={2.5} />
+          <Text style={s.fabText}>Publier</Text>
         </Pressable>
       )}
       {publishing && <PublishScreen onClose={() => setPublishing(false)} onPublished={onPublished} />}
@@ -309,25 +316,27 @@ export function FeedScreen() {
                 accessibilityLabel="Fermer"
                 hitSlop={10}
                 style={s.accountClose}
-              ><Text style={s.accountCloseText}>×</Text></Pressable>
+              >
+                <AppIcon name="close" size={18} color={colors.muted} strokeWidth={2.2} />
+              </Pressable>
             </View>
             {!confirmSignOut && (
               <View>
                 <Text style={s.menuSectionTitle}>VOTRE COMPTE</Text>
                 <AccountMenuRow
-                  icon="⌑"
+                  icon="key"
                   title="Changer le mot de passe"
                   subtitle="Sécurisez votre compte professionnel"
                   onPress={() => { setAccountOpen(false); setPasswordChangeOpen(true); }}
                 />
                 <AccountMenuRow
-                  icon="◉"
+                  icon="bell"
                   title="Notifications"
                   subtitle="Gérer les autorisations de cet appareil"
                   onPress={() => { void openNotificationSettings(); }}
                 />
                 <AccountMenuRow
-                  icon="i"
+                  icon="info"
                   title="Aide et confidentialité"
                   subtitle="Support RH et version de l’application"
                   onPress={() => { setAccountOpen(false); showAppHelp(); }}
@@ -355,9 +364,11 @@ export function FeedScreen() {
               <Pressable
                 onPress={() => setConfirmSignOut(true)}
                 accessibilityRole="button"
-                style={s.signOutMenuItem}
+                style={({ pressed }) => [s.signOutMenuItem, pressed && { opacity: 0.75 }]}
               >
-                <Text style={s.signOutIcon}>↪</Text>
+                <View style={s.signOutIconWrap}>
+                  <AppIcon name="logout" size={18} color="#B42318" strokeWidth={2.2} />
+                </View>
                 <Text style={s.signOutMenuText}>Se déconnecter</Text>
               </Pressable>
             )}
@@ -376,50 +387,35 @@ function roleLabel(role: string, departmentId?: string | null) {
   return ({ hr_admin: 'Administration RH', employee: 'Collaborateur', super_admin: 'Super administrateur' } as Record<string, string>)[role] ?? role;
 }
 
-function AccountMenuRow({ icon, title, subtitle, onPress }: { icon: string; title: string; subtitle: string; onPress: () => void }) {
+function AccountMenuRow({ icon, title, subtitle, onPress }: { icon: AppIconName; title: string; subtitle: string; onPress: () => void }) {
   return (
     <Pressable onPress={onPress} accessibilityRole="button" style={({ pressed }) => [s.accountMenuRow, pressed && s.accountMenuRowPressed]}>
-      <View style={s.accountMenuIcon}><Text style={s.accountMenuIconText}>{icon}</Text></View>
+      <View style={s.accountMenuIcon}>
+        <AppIcon name={icon} size={18} color="#176B5B" strokeWidth={2} />
+      </View>
       <View style={s.accountMenuCopy}>
         <Text style={s.accountMenuTitle}>{title}</Text>
         <Text style={s.accountMenuSubtitle}>{subtitle}</Text>
       </View>
-      <Text style={s.accountMenuChevron}>›</Text>
+      <AppIcon name="chevron-right" size={18} color="#9AA79F" strokeWidth={2} />
     </Pressable>
   );
 }
 
 type DockIconName = 'calendar' | 'plus' | 'check' | 'alert';
 
-function DockIcon({ name }: { name: DockIconName }) {
-  if (name === 'calendar') {
-    return (
-      <View style={s.calendarIcon}>
-        <View style={s.calendarRings}><View style={s.calendarRing} /><View style={s.calendarRing} /></View>
-        <View style={s.calendarRule} />
-        <View style={s.calendarDate}><View style={s.calendarDateDot} /></View>
-      </View>
-    );
-  }
-  if (name === 'plus') {
-    return <View style={s.plusIcon}><View style={s.plusHorizontal} /><View style={s.plusVertical} /></View>;
-  }
-  if (name === 'check') {
-    return <View style={s.checkIcon}><Text style={s.checkGlyph}>✓</Text></View>;
-  }
-  return (
-    <View style={s.alertIcon}>
-      <View style={s.alertTriangle} />
-      <Text style={s.alertMark}>!</Text>
-    </View>
-  );
-}
+const DOCK_ICON_COLOR: Record<DockIconName, string> = {
+  calendar: '#176B5B',
+  plus: '#175CD3',
+  check: '#856B2D',
+  alert: '#C94842',
+};
 
 function DockAction({ icon, label, onPress, badge }: { icon: DockIconName; label: string; onPress: () => void; badge?: number }) {
   return (
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={badge ? `${label}, ${badge} demandes en attente` : label} style={({ pressed }) => [s.dockAction, pressed && s.dockActionPressed]}>
       <View style={[s.dockIconWrap, s[`dockIconBg_${icon}`]]}>
-        <DockIcon name={icon} />
+        <AppIcon name={icon} size={20} color={DOCK_ICON_COLOR[icon]} strokeWidth={2.1} />
         {!!badge && <View style={s.dockBadge}><Text style={s.dockBadgeText}>{badge > 99 ? '99+' : badge}</Text></View>}
       </View>
       <Text style={s.dockLabel}>{label}</Text>
@@ -457,8 +453,8 @@ const s = StyleSheet.create({
   accountMenuChevron: { color: '#9AA79F', fontSize: 24, marginLeft: 8 },
   accountClose: { width: 34, height: 34, borderRadius: 17, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
   accountCloseText: { color: colors.muted, fontSize: 23, lineHeight: 26 },
-  signOutMenuItem: { minHeight: 52, flexDirection: 'row', alignItems: 'center', marginTop: 12, paddingHorizontal: 12, borderRadius: 14, backgroundColor: '#FFF5F5' },
-  signOutIcon: { color: '#C2413B', fontSize: 20, marginRight: 10 },
+  signOutMenuItem: { minHeight: 52, flexDirection: 'row', alignItems: 'center', marginTop: 14, paddingHorizontal: 14, borderRadius: 14, backgroundColor: '#FFF5F5' },
+  signOutIconWrap: { marginRight: 10 },
   signOutMenuText: { color: '#B42318', fontSize: 15, fontWeight: '700' },
   signOutConfirm: { paddingTop: 16 },
   signOutQuestion: { color: colors.text, fontSize: 14, lineHeight: 21 },
@@ -471,36 +467,24 @@ const s = StyleSheet.create({
   disabledAction: { opacity: 0.65 },
   title: { fontSize: 25, fontWeight: '800', color: colors.text, letterSpacing: -0.6 },
   subtitle: { fontSize: 14, color: colors.muted, marginTop: 5, lineHeight: 20 },
-  actionDock: { minHeight: 76, flexDirection: 'row', alignItems: 'stretch', justifyContent: 'space-around', backgroundColor: colors.card, borderTopLeftRadius: 22, borderTopRightRadius: 22, borderTopWidth: 1, borderTopColor: '#E7EDE9', paddingHorizontal: 8, paddingTop: 9, paddingBottom: 5, elevation: 12, shadowColor: '#173B2D', shadowOpacity: 0.08, shadowRadius: 14, shadowOffset: { width: 0, height: -4 }, overflow: 'visible' },
-  dockAction: { flex: 1, minHeight: 62, alignItems: 'center', justifyContent: 'center', borderRadius: 14, gap: 4 },
-  dockActionPressed: { backgroundColor: '#F4F8F5', transform: [{ scale: 0.96 }] },
-  dockIconWrap: { width: 36, height: 34, alignItems: 'center', justifyContent: 'center', borderRadius: 12 },
+  actionDock: { minHeight: 76, flexDirection: 'row', alignItems: 'stretch', justifyContent: 'space-around', backgroundColor: colors.card, borderTopLeftRadius: 24, borderTopRightRadius: 24, borderTopWidth: 1, borderTopColor: '#E7EDE9', paddingHorizontal: 8, paddingTop: 10, paddingBottom: 6, elevation: 12, shadowColor: '#173B2D', shadowOpacity: 0.08, shadowRadius: 14, shadowOffset: { width: 0, height: -4 }, overflow: 'visible' },
+  dockAction: { flex: 1, minHeight: 62, alignItems: 'center', justifyContent: 'center', borderRadius: 16, gap: 5 },
+  dockActionPressed: { backgroundColor: '#F4F8F5', transform: [{ scale: 0.95 }] },
+  dockIconWrap: { width: 42, height: 36, alignItems: 'center', justifyContent: 'center', borderRadius: 13 },
   dockIconBg_calendar: { backgroundColor: '#E8F3ED' },
   dockIconBg_plus: { backgroundColor: '#EAF0FC' },
   dockIconBg_check: { backgroundColor: '#F3F0E5' },
   dockIconBg_alert: { backgroundColor: '#FCECEB' },
-  calendarIcon: { width: 18, height: 18, borderWidth: 1.8, borderColor: '#176B5B', borderRadius: 5, marginTop: 2, alignItems: 'center' },
-  calendarRings: { position: 'absolute', top: -4, left: 3, right: 3, flexDirection: 'row', justifyContent: 'space-between' },
-  calendarRing: { width: 2, height: 5, borderRadius: 1, backgroundColor: '#176B5B' },
-  calendarRule: { position: 'absolute', top: 5, left: 1, right: 1, height: 1.5, backgroundColor: '#176B5B' },
-  calendarDate: { width: 5, height: 5, marginTop: 8, borderRadius: 1.5, backgroundColor: '#176B5B', alignItems: 'center', justifyContent: 'center' },
-  calendarDateDot: { width: 1.5, height: 1.5, borderRadius: 1, backgroundColor: '#E8F3ED' },
-  plusIcon: { width: 20, height: 20, borderRadius: 10, borderWidth: 1.8, borderColor: '#315FAD', alignItems: 'center', justifyContent: 'center' },
-  plusHorizontal: { position: 'absolute', width: 10, height: 1.8, borderRadius: 1, backgroundColor: '#315FAD' },
-  plusVertical: { position: 'absolute', width: 1.8, height: 10, borderRadius: 1, backgroundColor: '#315FAD' },
-  checkIcon: { width: 20, height: 20, borderRadius: 7, borderWidth: 1.8, borderColor: '#856B2D', alignItems: 'center', justifyContent: 'center' },
-  checkGlyph: { color: '#856B2D', fontSize: 14, fontWeight: '900', lineHeight: 17, marginTop: -1 },
-  alertIcon: { width: 21, height: 20, alignItems: 'center', justifyContent: 'center' },
-  alertTriangle: { position: 'absolute', width: 0, height: 0, borderLeftWidth: 10, borderRightWidth: 10, borderBottomWidth: 18, borderLeftColor: 'transparent', borderRightColor: 'transparent', borderBottomColor: '#C94842' },
-  alertMark: { color: '#C94842', fontSize: 10, lineHeight: 14, fontWeight: '900', marginTop: 4 },
-  dockLabel: { marginTop: 1, color: '#64766C', fontSize: 10, fontWeight: '700', letterSpacing: 0.1 },
-  dockBadge: { position: 'absolute', top: -3, right: -3, minWidth: 17, height: 17, paddingHorizontal: 4, borderRadius: 9, backgroundColor: colors.danger, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: colors.card },
+  dockLabel: { marginTop: 1, color: '#475467', fontSize: 11, fontWeight: '700', letterSpacing: 0.1 },
+  dockBadge: { position: 'absolute', top: -4, right: -4, minWidth: 18, height: 18, paddingHorizontal: 4, borderRadius: 9, backgroundColor: colors.danger, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: colors.card },
   dockBadgeText: { color: '#fff', fontSize: 9, fontWeight: '800' },
   hidden: { display: 'none' },
   fab: {
-    position: 'absolute', right: 20, bottom: 82, minHeight: 54, paddingHorizontal: 22, borderRadius: 18,
-    backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center', elevation: 5,
-    shadowColor: colors.primary, shadowOpacity: 0.22, shadowRadius: 12, shadowOffset: { width: 0, height: 6 },
+    position: 'absolute', right: 18, bottom: 88, minHeight: 50, paddingHorizontal: 18, borderRadius: 999,
+    flexDirection: 'row', gap: 6,
+    backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center', elevation: 6,
+    shadowColor: colors.primary, shadowOpacity: 0.28, shadowRadius: 12, shadowOffset: { width: 0, height: 6 },
   },
-  fabText: { color: '#fff', fontSize: 17, fontWeight: '800' },
+  fabPressed: { transform: [{ scale: 0.96 }], opacity: 0.92 },
+  fabText: { color: '#fff', fontSize: 15, fontWeight: '800', letterSpacing: 0.2 },
 });

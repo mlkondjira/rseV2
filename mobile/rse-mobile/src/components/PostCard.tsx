@@ -4,6 +4,7 @@ import { describeError } from '../auth/errorMessages';
 import { acknowledgePost, getReadStats, Post, PostMedia, PostPoll, ReadStats, votePoll } from '../api/posts';
 import { formatBytes, formatRelative, initials } from '../lib/format';
 import { EngagementBar } from './EngagementBar';
+import { AppIcon } from './AppIcon';
 import { colors } from './ui';
 
 const SCOPE_LABEL = { company: 'Général', store: 'Magasin', team: 'Rayon' } as const;
@@ -26,7 +27,9 @@ function Attachment({ media, offline }: { media: PostMedia; offline: boolean }) 
       accessibilityLabel={`${isVideo ? 'Ouvrir la vidéo' : 'Ouvrir le document PDF'}, ${meta}`}
       style={({ pressed }) => [s.attachment, pressed && { opacity: 0.8 }]}
     >
-      <Text style={s.attachmentIcon}>{isVideo ? '▶' : '📄'}</Text>
+      <View style={s.attachmentIconBox}>
+        <AppIcon name={isVideo ? 'video' : 'file'} size={22} color="#176B5B" strokeWidth={2} />
+      </View>
       <View style={s.flex}>
         <Text style={s.attachmentTitle}>{isVideo ? 'Vidéo' : 'Document PDF'}</Text>
         <Text style={s.attachmentMeta}>{meta}</Text>
@@ -244,13 +247,15 @@ export const PostCard = memo(function PostCard({ post, canSeeStats, offline = fa
         <View style={isAck ? s.ackBoxSuccess : s.ackBoxPending}>
           {isAck ? (
             <View style={s.ackSuccessRow}>
-              <Text style={s.ackCheckIcon}>✓</Text>
+              <AppIcon name="verified" size={18} color={colors.success} strokeWidth={2.2} />
               <Text style={s.ackSuccessLabel}>Consigne lue et validée par vos soins</Text>
             </View>
           ) : (
             <View>
               <View style={s.ackPendingHeader}>
-                <Text style={s.ackWarningIcon}>⚠️</Text>
+                <View style={s.ackWarningIconBox}>
+                  <AppIcon name="alert" size={20} color={colors.primary} strokeWidth={2.1} />
+                </View>
                 <View style={s.flex}>
                   <Text style={s.ackPendingTitle}>Signature obligatoire requise</Text>
                   <Text style={s.ackPendingDesc}>Confirmez avoir pris connaissance de cette consigne.</Text>
@@ -311,7 +316,7 @@ const s = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', minHeight: 68, marginTop: 10, padding: 12, borderRadius: 15,
     backgroundColor: '#F7FAF8', borderWidth: 1, borderColor: '#E7EDE9',
   },
-  attachmentIcon: { fontSize: 22, marginRight: 12 },
+  attachmentIconBox: { width: 42, height: 42, borderRadius: 12, backgroundColor: '#E8F3ED', alignItems: 'center', justifyContent: 'center', marginRight: 12 },
   attachmentTitle: { fontSize: 15, fontWeight: '700', color: colors.text },
   attachmentMeta: { fontSize: 13, color: colors.muted },
   attachmentOpen: { color: '#176B5B', fontWeight: '700', fontSize: 13 },
@@ -326,7 +331,7 @@ const s = StyleSheet.create({
   ackSuccessLabel: { fontSize: 13, color: colors.success, fontWeight: '700' },
   ackBoxPending: { backgroundColor: '#F6FAF7', borderWidth: 1, borderColor: '#B7D8C6', borderRadius: 16, padding: 15, marginTop: 14 },
   ackPendingHeader: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 12 },
-  ackWarningIcon: { fontSize: 24 },
+  ackWarningIconBox: { width: 38, height: 38, borderRadius: 12, backgroundColor: colors.infoBg, alignItems: 'center', justifyContent: 'center' },
   ackPendingTitle: { fontSize: 14, fontWeight: '800', color: colors.primary },
   ackPendingDesc: { fontSize: 12, color: colors.muted, marginTop: 1 },
   ackButton: { backgroundColor: '#176B5B', paddingVertical: 14, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
