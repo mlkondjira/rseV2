@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ApiOrg, ApiSchedules, ApiShifts, ApiUsers } from '../api/client';
+import { ApiError, ApiOrg, ApiSchedules, ApiShifts, ApiUsers } from '../api/client';
 import { Modal } from '../components/Modal';
 import { useAuth } from '../context/useAuth';
 import { useToast } from '../context/ToastContext';
@@ -34,6 +34,7 @@ export function SchedulesPage() {
 
   const [importOpen, setImportOpen] = useState(false);
   const [importCsv, setImportCsv] = useState('');
+  const [importErrors, setImportErrors] = useState<Array<{ line: number; employeeNumber: string; field: string; message: string }>>([]);
   const [importPreview, setImportPreview] = useState<{
     total: number;
     preview: Array<{ line: number; employeeNumber: string; date: string; startTime: string; endTime: string; breakMinutes: number }>;
@@ -134,17 +135,54 @@ export function SchedulesPage() {
     }
   }
 
+  function downloadShiftCsvTemplate() {
+    const sampleDate = weekStart || getMondayIso();
+    const firstEmp = users[0]?.employeeNumber || 'E001';
+    const secondEmp = users[1]?.employeeNumber || 'E002';
+    const csv = [
+      'matricule;date;debut;fin;pause_minutes;poste;notes',
+      `${firstEmp};${sampleDate};08:00;16:00;30;Caisse;Ouverture caisse`,
+      `${secondEmp};${sampleDate};09:00;17:00;45;Mise en rayon;`,
+    ].join('\n');
+    const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'modele-import-shifts.csv';
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  function handleShiftCsvFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      setImportCsv(String(reader.result ?? ''));
+      setImportPreview(null);
+      setImportErrors([]);
+    };
+    reader.readAsText(file, 'utf-8');
+  }
+
   async function handleDryRunImport() {
+    setImportErrors([]);
     try {
       const res = await ApiShifts.importCsv(importCsv, true);
       setImportPreview({ total: res.total ?? 0, preview: res.preview ?? [] });
     } catch (err) {
+      setImportPreview(null);
+      if (err instanceof ApiError && Array.isArray((err.details as { errors?: unknown })?.errors)) {
+        setImportErrors((err.details as { errors: Array<{ line: number; employeeNumber: string; field: string; message: string }> }).errors);
+      }
       showToast(err instanceof Error ? err.message : 'CSV shifts invalide', 'error');
     }
   }
 
   async function handleImportShifts() {
     if (!window.confirm('Importer tous les shifts valides de ce CSV ?')) return;
+    setImportErrors([]);
     try {
       const res = await ApiShifts.importCsv(importCsv, false);
       showToast(`${res.created ?? 0} shifts importés`, 'success');
@@ -153,6 +191,9 @@ export function SchedulesPage() {
       setImportPreview(null);
       await load();
     } catch (err) {
+      if (err instanceof ApiError && Array.isArray((err.details as { errors?: unknown })?.errors)) {
+        setImportErrors((err.details as { errors: Array<{ line: number; employeeNumber: string; field: string; message: string }> }).errors);
+      }
       showToast(err instanceof Error ? err.message : 'Échec import shifts', 'error');
     }
   }
@@ -336,7 +377,50 @@ export function SchedulesPage() {
 
       <Modal open={importOpen} title="Import CSV de shifts" large onClose={() => setImportOpen(false)}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <textarea className="form-input" rows={6} value={importCsv} onChange={(e) => setImportCsv(e.target.value)} placeholder="matricule,date,debut,fin,pause,..." />
+          <div style={{ padding: 12, background: 'var(--bg)', borderRadius: 8, border: '1px solid var(--border)', fontSize: 13 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 6 }}>
+              <strong>Format attendu (séparateur ; ou ,)</strong>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <button type="button" className="btn btn-outline btn-sm" onClick={downloadShiftCsvTemplate}>
+                  ⬇ Télécharger le modèle CSV
+                </button>
+                <label className="btn btn-outline btn-sm" style={{ cursor: 'pointer' }}>
+                  📂 Charger un fichier .csv
+                  <input type="file" accept=".csv,text/csv" hidden onChange={handleShiftCsvFile} />
+                </label>
+              </div>
+            </div>
+            <div style={{ color: 'var(--text-muted)', lineHeight: 1.5 }}>
+              Colonnes obligatoires : <code>matricule</code>, <code>date</code> (AAAA-MM-JJ), <code>debut</code> (HH:MM), <code>fin</code> (HH:MM).<br />
+              Optionnelles : <code>pause_minutes</code>, <code>poste</code>, <code>notes</code>. Chaque collaborateur doit appartenir à votre magasin/rayon.
+            </div>
+          </div>
+
+          <textarea
+            className="form-input"
+            rows={6}
+            value={importCsv}
+            onChange={(e) => {
+              setImportCsv(e.target.value);
+              setImportPreview(null);
+              setImportErrors([]);
+            }}
+            placeholder={'matricule;date;debut;fin;pause_minutes;poste;notes\nE001;2026-12-30;08:00;16:00;30;Caisse;Ouverture'}
+          />
+
+          {importErrors.length > 0 && (
+            <div className="alert alert-error" style={{ maxHeight: 180, overflowY: 'auto' }}>
+              <strong>Erreurs détectées ({importErrors.length}) :</strong>
+              <ul style={{ margin: '6px 0 0', paddingLeft: 18 }}>
+                {importErrors.slice(0, 15).map((er, idx) => (
+                  <li key={idx}>
+                    Ligne {er.line} ({er.employeeNumber || '—'}) — <strong>{er.field}</strong> : {er.message}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
           {importPreview && (
             <div>
               <div className="alert alert-success">✓ {importPreview.total} shifts valides prêts à être importés.</div>
