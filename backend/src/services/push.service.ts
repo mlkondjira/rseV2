@@ -230,6 +230,50 @@ export async function notifyShiftSwap(p: {
   });
 }
 
+/** Notification ciblée au salarié dont le shift a été modifié. */
+export async function notifyShiftUpdated(p: {
+  companyId: string; userId: string; date: string; startTime: string; endTime: string; weekStart: string;
+}) {
+  const messaging = getFcm();
+  if (!messaging) return;
+  const tokens = await tokensForUsers(p.companyId, [p.userId]);
+  if (tokens.length === 0) return;
+
+  const [y, m, d] = p.date.split('-');
+  await sendToTokens(messaging, tokens, {
+    notification: {
+      title: '⏱️ Horaire modifié',
+      body: `Votre shift du ${d}/${m}/${y} est désormais de ${p.startTime.slice(0, 5)} à ${p.endTime.slice(0, 5)}.`,
+    },
+    data: { type: 'schedule', weekStart: p.weekStart },
+    android: { priority: 'high' },
+    apns: { payload: { aps: { sound: 'default' } } },
+  });
+}
+
+/** 1 seul push groupé par salarié après un import CSV de shifts (évite le spam par jour). */
+export async function notifyShiftsImported(p: {
+  companyId: string; userIds: string[]; weekStart: string;
+}) {
+  const messaging = getFcm();
+  if (!messaging) return;
+  const uniqueUsers = [...new Set(p.userIds)];
+  if (uniqueUsers.length === 0) return;
+
+  const tokens = await tokensForUsers(p.companyId, uniqueUsers);
+  if (tokens.length === 0) return;
+
+  await sendToTokens(messaging, tokens, {
+    notification: {
+      title: '📅 Planning mis à jour',
+      body: 'Vos nouveaux horaires ont été ajoutés à votre planning.',
+    },
+    data: { type: 'schedule', weekStart: p.weekStart },
+    android: { priority: 'high' },
+    apns: { payload: { aps: { sound: 'default' } } },
+  });
+}
+
 /** Notification de test vers ses propres appareils : permet de valider toute la chaîne FCM. */
 export async function sendTestPush(auth: AuthContext) {
   const messaging = getFcm();

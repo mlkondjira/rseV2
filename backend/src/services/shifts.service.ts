@@ -3,7 +3,7 @@ import { AppError } from '../utils/errors';
 import { mondayOf, todayIso } from '../utils/week';
 import { audit } from './audit.service';
 import { emitShiftSwapCreated, emitShiftSwapUpdated } from '../realtime/realtime';
-import { notifyShiftSwap } from './push.service';
+import { notifyShiftSwap, notifyShiftUpdated } from './push.service';
 import type { AuthContext } from '../types/roles';
 import type {
   CreateShiftInput,
@@ -280,6 +280,17 @@ export async function updateShift(auth: AuthContext, id: string, input: UpdateSh
     targetId: id,
     metadata: { timeChanged, patch },
   });
+
+  if (timeChanged || (input.userId && input.userId !== current.user_id)) {
+    void notifyShiftUpdated({
+      companyId,
+      userId: nextUserId,
+      date: nextDate,
+      startTime: nextStartTime,
+      endTime: nextEndTime,
+      weekStart: mondayOf(nextDate),
+    });
+  }
 
   return formatShiftDto(data);
 }

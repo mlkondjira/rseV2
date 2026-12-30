@@ -1,8 +1,10 @@
 import { parse } from 'csv-parse/sync';
 import { supabaseAdmin } from '../lib/supabase';
 import { AppError } from '../utils/errors';
+import { mondayOf } from '../utils/week';
 import type { AuthContext } from '../types/roles';
 import { audit } from './audit.service';
+import { notifyShiftsImported } from './push.service';
 
 const MAX_ROWS = 500;
 const canonical = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim().replace(/[\s-]+/g, '_');
@@ -109,5 +111,10 @@ export async function importShiftCsv(auth: AuthContext, csv: string, dryRun: boo
   }
   const ids = inserted.map((row: any) => row.id as string);
   await audit({ companyId, actor: auth, action: 'shift.created', targetType: 'shift', targetId: ids[0], metadata: { imported: ids.length, ids } });
+  void notifyShiftsImported({
+    companyId,
+    userIds: rows.map((r) => r.userId),
+    weekStart: mondayOf(rows[0].date),
+  });
   return { dryRun: false, created: ids.length };
 }
