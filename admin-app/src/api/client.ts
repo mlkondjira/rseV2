@@ -266,6 +266,29 @@ export const ApiEmergency = {
   delete: (id: string) => apiFetch(`/emergency-contacts/${id}`, { method: 'DELETE' }),
 };
 
+export const ApiMedia = {
+  getUploadUrl: (mimeType: string, sizeBytes: number) =>
+    apiFetch<{ type: 'image' | 'video' | 'pdf'; storagePath: string; uploadUrl: string }>('/media/upload-url', {
+      method: 'POST',
+      body: { mimeType, sizeBytes },
+    }),
+
+  uploadToStorage: (signedUrl: string, file: File, onProgress?: (ratio: number) => void): Promise<void> =>
+    new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open('PUT', signedUrl);
+      xhr.setRequestHeader('Content-Type', file.type);
+      if (onProgress) {
+        xhr.upload.addEventListener('progress', (e) => {
+          if (e.lengthComputable && e.total > 0) onProgress(e.loaded / e.total);
+        });
+      }
+      xhr.onload = () => (xhr.status < 300 ? resolve() : reject(new Error(`Upload HTTP ${xhr.status}`)));
+      xhr.onerror = () => reject(new Error('Erreur réseau pendant le téléversement.'));
+      xhr.send(file);
+    }),
+};
+
 export const ApiAudit = {
   list: (params: { cursor?: string; limit?: number; action?: string } = {}) => {
     const qs = new URLSearchParams();

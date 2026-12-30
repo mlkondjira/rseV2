@@ -1,10 +1,34 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ApiOrg, ApiPosts } from '../api/client';
+import { ApiMedia, ApiOrg, ApiPosts } from '../api/client';
 import { Modal } from '../components/Modal';
 import { useAuth } from '../context/useAuth';
 import { useToast } from '../context/ToastContext';
 import type { OrgData, PostItem, PostScope } from '../types';
 import { formatRelative, scopeLabel } from '../utils/format';
+
+interface PendingMedia {
+  id: string;
+  name: string;
+  type: 'image' | 'video' | 'pdf';
+  storagePath: string;
+  mimeType: string;
+  sizeBytes: number;
+}
+
+const ALLOWED_MIMES = new Set([
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'video/mp4',
+  'video/quicktime',
+  'application/pdf',
+]);
+
+function formatFileSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} o`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} Ko`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} Mo`;
+}
 
 export function PostsPage() {
   const { isHrAdmin } = useAuth();
@@ -16,6 +40,16 @@ export function PostsPage() {
   const [error, setError] = useState<string | null>(null);
 
   const [createOpen, setCreateOpen] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState<number>(0);
+  const [mediaItems, setMediaItems] = useState<PendingMedia[]>([]);
+
+  const [pollEnabled, setPollEnabled] = useState(false);
+  const [pollQuestion, setPollQuestion] = useState('');
+  const [pollOptions, setPollOptions] = useState<string[]>(['', '']);
+  const [pollExpiresAt, setPollExpiresAt] = useState('');
+
   const [form, setForm] = useState({
     scope: 'company' as PostScope,
     storeId: '',
@@ -65,12 +99,97 @@ export function PostsPage() {
     void load();
   }, [load]);
 
-  async function handleCreate(e: React.FormEvent) {
-    e.preventDefault();
-    if (!form.body.trim()) {
-      showToast('Le message est obligatoire.', 'error');
+  function resetCreateModal() {
+    setForm({
+      scope: 'company',
+      storeId: '',
+      departmentId: '',
+      title: '',
+      body: '',
+      isUrgent: false,
+      isPinned: false,
+      requiresAcknowledgement: false,
+    });
+    setMediaItems([]);
+    setUploadProgress(0);
+    setPollEnabled(false);
+    setPollQuestion('');
+    setPollOptions(['', '']);
+    setPollExpiresAt('');
+  }
+
+  async function handleFilesSelected(e: React.ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(e.target.files ?? []);
+    e.target.value = '';
+    if (files.length === 0) return;
+
+    const remainingSlots = 10 - mediaItems.length;
+    if (remainingSlots <= 0) {
+      showToast('Maximum 10 pièces jointes par publication.', 'warning');
       return;
     }
+
+    const batch = files.slice(0, remainingSlots);
+    setUploading(true);
+    setUploadProgress(0);
+
+    try {
+      for (const file of batch) {
+        if (!ALLOWED_MIMES.has(file.type)) {
+          showToast(`Format non pris en charge : ${file.name}`, 'error');
+          continue;
+        }
+        const { type, storagePath, uploadUrl } = await ApiMedia.getUploadUrl(file.type, file.size);
+        await ApiMedia.uploadToStorage(uploadUrl, file, (ratio) => {
+          setUploadProgress(Math.round(ratio * 100));
+        });
+        setMediaItems((prev) => [
+          ...prev,
+          {
+            id: `${storagePath}-${Date.now()}`,
+            name: file.name,
+            type,
+            storagePath,
+            mimeType: file.type,
+            sizeBytes: file.size,
+          },
+        ]);
+      }
+      showToast('Fichier(s) téléversé(s)', 'success');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Erreur téléversement', 'error');
+    } finally {
+      setUploading(false);
+      setUploadProgress(0);
+    }
+  }
+
+  async function handleCreate(e: React.FormEvent) {
+    e.preventDefault();
+    if (!form.title.trim() && !form.body.trim() && mediaItems.length === 0 && !pollEnabled) {
+      showToast('Ajoutez un titre, un message, un média ou un sondage.', 'error');
+      return;
+    }
+
+    let pollPayload: { question: string; options: string[]; expiresAt?: string | null } | undefined;
+    if (pollEnabled) {
+      const cleanOptions = pollOptions.map((o) => o.trim()).filter(Boolean);
+      if (pollQuestion.trim().length < 3) {
+        showToast('La question du sondage doit contenir au moins 3 caractères.', 'error');
+        return;
+      }
+      if (cleanOptions.length < 2) {
+        showToast('Ajoutez au moins 2 options de réponse.', 'error');
+        return;
+      }
+      pollPayload = {
+        question: pollQuestion.trim(),
+        options: cleanOptions,
+        expiresAt: pollExpiresAt ? new Date(pollExpiresAt).toISOString() : undefined,
+      };
+    }
+
+    setSubmitting(true);
     try {
       await ApiPosts.create({
         scope: form.scope,
@@ -81,13 +200,22 @@ export function PostsPage() {
         isUrgent: form.isUrgent,
         isPinned: form.isPinned,
         requiresAcknowledgement: form.requiresAcknowledgement,
+        media: mediaItems.map(({ type, storagePath, mimeType, sizeBytes }) => ({
+          type,
+          storagePath,
+          mimeType,
+          sizeBytes,
+        })),
+        poll: pollPayload,
       });
       showToast('Publication envoyée', 'success');
       setCreateOpen(false);
-      setForm({ scope: 'company', storeId: '', departmentId: '', title: '', body: '', isUrgent: false, isPinned: false, requiresAcknowledgement: false });
+      resetCreateModal();
       await load();
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Erreur de publication', 'error');
+    } finally {
+      setSubmitting(false);
     }
   }
 
@@ -177,52 +305,150 @@ export function PostsPage() {
         )}
       </div>
 
-      <Modal open={createOpen} title="Nouvelle publication" onClose={() => setCreateOpen(false)}>
-        <form onSubmit={handleCreate} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <div className="form-group">
-            <label className="form-label">Portée</label>
-            <select className="form-input" value={form.scope} onChange={(e) => setForm((f) => ({ ...f, scope: e.target.value as PostScope }))}>
-              <option value="company">🏢 Toute l&apos;entreprise</option>
-              {isHrAdmin && <option value="store">🏬 Un magasin</option>}
-              <option value="team">👥 Une équipe</option>
-            </select>
+      <Modal open={createOpen} title="Nouvelle publication" large onClose={() => { if (!uploading && !submitting) setCreateOpen(false); }}>
+        <form onSubmit={handleCreate} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: form.scope === 'team' ? '1fr 1fr 1fr' : form.scope === 'store' ? '1fr 1fr' : '1fr', gap: 10 }}>
+            <div className="form-group">
+              <label className="form-label">Portée</label>
+              <select className="form-input" value={form.scope} onChange={(e) => setForm((f) => ({ ...f, scope: e.target.value as PostScope }))}>
+                <option value="company">🏢 Toute l&apos;entreprise</option>
+                {isHrAdmin && <option value="store">🏬 Un magasin</option>}
+                <option value="team">👥 Une équipe</option>
+              </select>
+            </div>
+            {form.scope !== 'company' && (
+              <div className="form-group">
+                <label className="form-label">Magasin</label>
+                <select className="form-input" value={form.storeId} onChange={(e) => setForm((f) => ({ ...f, storeId: e.target.value, departmentId: '' }))}>
+                  <option value="">— Sélectionner —</option>
+                  {org.stores.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                </select>
+              </div>
+            )}
+            {form.scope === 'team' && (
+              <div className="form-group">
+                <label className="form-label">Rayon / Équipe</label>
+                <select className="form-input" value={form.departmentId} onChange={(e) => setForm((f) => ({ ...f, departmentId: e.target.value }))}>
+                  <option value="">— Sélectionner —</option>
+                  {org.departments.filter((d) => !form.storeId || d.storeId === form.storeId).map((d) => (
+                    <option key={d.id} value={d.id}>{d.name}</option>
+                  ))}
+                </select>
+              </div>
+            )}
           </div>
-          {form.scope !== 'company' && (
-            <div className="form-group">
-              <label className="form-label">Magasin</label>
-              <select className="form-input" value={form.storeId} onChange={(e) => setForm((f) => ({ ...f, storeId: e.target.value, departmentId: '' }))}>
-                <option value="">— Sélectionner —</option>
-                {org.stores.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-              </select>
-            </div>
-          )}
-          {form.scope === 'team' && (
-            <div className="form-group">
-              <label className="form-label">Rayon / Équipe</label>
-              <select className="form-input" value={form.departmentId} onChange={(e) => setForm((f) => ({ ...f, departmentId: e.target.value }))}>
-                <option value="">— Sélectionner —</option>
-                {org.departments.filter((d) => !form.storeId || d.storeId === form.storeId).map((d) => (
-                  <option key={d.id} value={d.id}>{d.name}</option>
-                ))}
-              </select>
-            </div>
-          )}
+
           <div className="form-group">
             <label className="form-label">Titre</label>
             <input className="form-input" value={form.title} onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))} />
           </div>
           <div className="form-group">
-            <label className="form-label">Message *</label>
-            <textarea className="form-input" rows={5} required value={form.body} onChange={(e) => setForm((f) => ({ ...f, body: e.target.value }))} />
+            <label className="form-label">Message</label>
+            <textarea className="form-input" rows={4} value={form.body} onChange={(e) => setForm((f) => ({ ...f, body: e.target.value }))} />
           </div>
+
+          {/* Médias (upload direct URL signée Supabase Storage) */}
+          <div style={{ padding: 12, background: 'var(--bg)', borderRadius: 10, border: '1px solid var(--border)' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+              <div>
+                <div style={{ fontWeight: 600, fontSize: 13 }}>Pièces jointes ({mediaItems.length}/10)</div>
+                <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>JPG, PNG, WEBP (10 Mo), PDF (15 Mo), MP4/MOV (50 Mo)</div>
+              </div>
+              <label className={`btn btn-outline btn-sm${uploading ? ' disabled' : ''}`} style={{ cursor: uploading ? 'not-allowed' : 'pointer' }}>
+                {uploading ? `Envoi… ${uploadProgress}%` : '+ Ajouter fichier'}
+                <input
+                  type="file"
+                  multiple
+                  hidden
+                  disabled={uploading || mediaItems.length >= 10}
+                  accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime,application/pdf"
+                  onChange={handleFilesSelected}
+                />
+              </label>
+            </div>
+            {uploading && (
+              <div style={{ marginTop: 8, height: 6, background: '#e2e8f0', borderRadius: 4, overflow: 'hidden' }}>
+                <div style={{ width: `${uploadProgress}%`, height: '100%', background: 'var(--primary)', transition: 'width 0.15s' }} />
+              </div>
+            )}
+            {mediaItems.length > 0 && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 10 }}>
+                {mediaItems.map((m) => (
+                  <div key={m.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '6px 10px', background: 'var(--surface)', borderRadius: 6, fontSize: 13 }}>
+                    <span>
+                      {m.type === 'image' ? '🖼️' : m.type === 'video' ? '🎬' : '📄'} {m.name}{' '}
+                      <span style={{ color: 'var(--text-muted)' }}>({formatFileSize(m.sizeBytes)})</span>
+                    </span>
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      style={{ color: 'var(--danger)' }}
+                      onClick={() => setMediaItems((prev) => prev.filter((item) => item.id !== m.id))}
+                    >
+                      ✕
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Options & Sondage */}
           <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', fontSize: 13 }}>
             <label><input type="checkbox" checked={form.isUrgent} onChange={(e) => setForm((f) => ({ ...f, isUrgent: e.target.checked }))} /> Urgent</label>
             <label><input type="checkbox" checked={form.isPinned} onChange={(e) => setForm((f) => ({ ...f, isPinned: e.target.checked }))} /> Épingler</label>
             <label><input type="checkbox" checked={form.requiresAcknowledgement} onChange={(e) => setForm((f) => ({ ...f, requiresAcknowledgement: e.target.checked }))} /> Signature obligatoire</label>
+            <label><input type="checkbox" checked={pollEnabled} onChange={(e) => setPollEnabled(e.target.checked)} /> Ajouter un sondage</label>
           </div>
+
+          {pollEnabled && (
+            <div style={{ padding: 14, background: '#f8fafc', borderRadius: 10, border: '1px solid #cbd5e1', display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div style={{ fontWeight: 700, fontSize: 13 }}>📊 Sondage éclair</div>
+              <input
+                className="form-input"
+                placeholder="Question du sondage (min. 3 caractères)"
+                value={pollQuestion}
+                onChange={(e) => setPollQuestion(e.target.value)}
+              />
+              {pollOptions.map((opt, idx) => (
+                <div key={idx} style={{ display: 'flex', gap: 6 }}>
+                  <input
+                    className="form-input"
+                    placeholder={`Option ${idx + 1}`}
+                    value={opt}
+                    onChange={(e) => setPollOptions((prev) => prev.map((v, i) => (i === idx ? e.target.value : v)))}
+                  />
+                  {pollOptions.length > 2 && (
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      style={{ color: 'var(--danger)' }}
+                      onClick={() => setPollOptions((prev) => prev.filter((_, i) => i !== idx))}
+                    >
+                      ✕
+                    </button>
+                  )}
+                </div>
+              ))}
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                {pollOptions.length < 6 ? (
+                  <button type="button" className="btn btn-outline btn-sm" onClick={() => setPollOptions((prev) => [...prev, ''])}>
+                    + Ajouter une option
+                  </button>
+                ) : <span />}
+                <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 6 }}>
+                  Fin (optionnel) :
+                  <input type="datetime-local" className="form-input" style={{ width: 'auto' }} value={pollExpiresAt} onChange={(e) => setPollExpiresAt(e.target.value)} />
+                </label>
+              </div>
+            </div>
+          )}
+
           <div className="modal-footer" style={{ padding: 0 }}>
-            <button type="button" className="btn btn-outline" onClick={() => setCreateOpen(false)}>Annuler</button>
-            <button type="submit" className="btn btn-primary">Publier</button>
+            <button type="button" className="btn btn-outline" disabled={uploading || submitting} onClick={() => setCreateOpen(false)}>Annuler</button>
+            <button type="submit" className="btn btn-primary" disabled={uploading || submitting}>
+              {submitting ? 'Publication…' : 'Publier'}
+            </button>
           </div>
         </form>
       </Modal>
@@ -241,6 +467,7 @@ export function PostsPage() {
           </div>
         )}
       </Modal>
+
       <Modal open={Boolean(ackModal)} title="Suivi des signatures obligatoires" large onClose={() => setAckModal(null)}>
         {ackModal && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
