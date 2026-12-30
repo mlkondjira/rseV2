@@ -42,24 +42,65 @@ export class ApiError extends Error {
 }
 
 let currentToken: string | null = null;
+let currentRefreshToken: string | null = null;
 let onSessionEnded: (() => void) | null = null;
+let onTokensUpdated: ((accessToken: string, refreshToken?: string) => void) | null = null;
+let refreshInFlight: Promise<string | null> | null = null;
 
 export function setApiToken(token: string | null) {
   currentToken = token;
+}
+
+export function setApiRefreshToken(token: string | null) {
+  currentRefreshToken = token;
 }
 
 export function setSessionEndedHandler(handler: (() => void) | null) {
   onSessionEnded = handler;
 }
 
+export function setTokensUpdatedHandler(handler: ((accessToken: string, refreshToken?: string) => void) | null) {
+  onTokensUpdated = handler;
+}
+
+async function tryRefreshAccessToken(): Promise<string | null> {
+  if (!currentRefreshToken) return null;
+  if (refreshInFlight) return refreshInFlight;
+
+  refreshInFlight = (async () => {
+    try {
+      const res = await fetch(`${API_BASE}/auth/refresh`, {
+        method: 'POST',
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refreshToken: currentRefreshToken }),
+        signal: AbortSignal.timeout(15000),
+      });
+      if (!res.ok) return null;
+      const data = (await res.json()) as { accessToken?: string; refreshToken?: string };
+      if (!data.accessToken) return null;
+      currentToken = data.accessToken;
+      if (data.refreshToken) currentRefreshToken = data.refreshToken;
+      onTokensUpdated?.(data.accessToken, data.refreshToken);
+      return data.accessToken;
+    } catch {
+      return null;
+    } finally {
+      refreshInFlight = null;
+    }
+  })();
+
+  return refreshInFlight;
+}
+
 interface FetchOptions {
   method?: string;
   body?: unknown;
   isText?: boolean;
+  _retried?: boolean;
 }
 
 export async function apiFetch<T = unknown>(path: string, opts: FetchOptions = {}): Promise<T> {
-  const { method = 'GET', body, isText = false } = opts;
+  const { method = 'GET', body, isText = false, _retried = false } = opts;
   const headers: Record<string, string> = { Accept: 'application/json' };
   if (currentToken) headers.Authorization = `Bearer ${currentToken}`;
   if (body !== undefined && !isText) headers['Content-Type'] = 'application/json';
@@ -84,8 +125,22 @@ export async function apiFetch<T = unknown>(path: string, opts: FetchOptions = {
     const errObj = (json?.error ?? {}) as { code?: string; message?: string; details?: unknown };
     const code = errObj.code ?? `HTTP_${res.status}`;
     const message = errObj.message ?? `Erreur HTTP ${res.status}`;
+
+    const canRefresh =
+      res.status === 401 &&
+      !_retried &&
+      !path.startsWith('/auth/') &&
+      Boolean(currentRefreshToken);
+
+    if (canRefresh) {
+      const nextToken = await tryRefreshAccessToken();
+      if (nextToken) {
+        return apiFetch<T>(path, { ...opts, _retried: true });
+      }
+    }
+
     const sessionEnded = res.status === 401 || code === 'COMPANY_SUSPENDED';
-    if (sessionEnded && code !== 'AUTH_INVALID_CREDENTIALS') {
+    if (sessionEnded && code !== 'AUTH_INVALID_CREDENTIALS' && !path.startsWith('/auth/logout')) {
       onSessionEnded?.();
     }
     throw new ApiError(message, code, res.status, errObj.details);
@@ -102,9 +157,14 @@ export function createRealtimeSocket(token: string): Socket {
 }
 
 export const ApiAuth = {
-  async login(companyCode: string, employeeNumber: string, password: string): Promise<{ token: string; user: AuthUser }> {
+  async login(
+    companyCode: string,
+    employeeNumber: string,
+    password: string,
+  ): Promise<{ token: string; refreshToken?: string; user: AuthUser }> {
     const data = await apiFetch<{
       accessToken: string;
+      refreshToken?: string;
       user?: {
         id?: string;
         role?: UserRole;
@@ -135,7 +195,12 @@ export const ApiAuth = {
       companyCode,
     };
 
-    return { token: data.accessToken, user };
+    return { token: data.accessToken, refreshToken: data.refreshToken, user };
+  },
+
+  async logout(refreshToken?: string | null): Promise<void> {
+    if (!refreshToken) return;
+    await apiFetch('/auth/logout', { method: 'POST', body: { refreshToken } }).catch(() => {});
   },
 };
 

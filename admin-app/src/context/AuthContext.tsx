@@ -1,36 +1,49 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ApiAuth, createRealtimeSocket, setApiToken, setSessionEndedHandler } from '../api/client';
+import {
+  ApiAuth,
+  createRealtimeSocket,
+  setApiRefreshToken,
+  setApiToken,
+  setSessionEndedHandler,
+  setTokensUpdatedHandler,
+} from '../api/client';
 import type { AuthUser } from '../types';
 import { useToast } from './ToastContext';
 import { AuthContext } from './useAuth';
 
-function loadStoredSession(): { token: string | null; user: AuthUser | null } {
+function loadStoredSession(): { token: string | null; refreshToken: string | null; user: AuthUser | null } {
   try {
     const token = localStorage.getItem('rse_token');
+    const refreshToken = localStorage.getItem('rse_refresh_token');
     const raw = localStorage.getItem('rse_user');
     const user = raw ? (JSON.parse(raw) as AuthUser) : null;
     if (token && user && ['hr_admin', 'store_manager'].includes(user.role)) {
       setApiToken(token);
-      return { token, user };
+      setApiRefreshToken(refreshToken);
+      return { token, refreshToken, user };
     }
   } catch {
     // ignore storage errors
   }
-  return { token: null, user: null };
+  return { token: null, refreshToken: null, user: null };
 }
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const initial = loadStoredSession();
   const [token, setToken] = useState<string | null>(initial.token);
+  const [refreshToken, setRefreshToken] = useState<string | null>(initial.refreshToken);
   const [user, setUser] = useState<AuthUser | null>(initial.user);
   const { showToast } = useToast();
 
   const clearSession = useCallback(() => {
     setApiToken(null);
+    setApiRefreshToken(null);
     setToken(null);
+    setRefreshToken(null);
     setUser(null);
     try {
       localStorage.removeItem('rse_token');
+      localStorage.removeItem('rse_refresh_token');
       localStorage.removeItem('rse_user');
     } catch {
       // ignore
@@ -39,7 +52,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     setSessionEndedHandler(() => clearSession());
-    return () => setSessionEndedHandler(null);
+    setTokensUpdatedHandler((nextAccess, nextRefresh) => {
+      setToken(nextAccess);
+      if (nextRefresh) setRefreshToken(nextRefresh);
+      try {
+        localStorage.setItem('rse_token', nextAccess);
+        if (nextRefresh) localStorage.setItem('rse_refresh_token', nextRefresh);
+      } catch {
+        // ignore
+      }
+    });
+    return () => {
+      setSessionEndedHandler(null);
+      setTokensUpdatedHandler(null);
+    };
   }, [clearSession]);
 
   useEffect(() => {
@@ -70,10 +96,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       throw new Error("Ce panneau est réservé aux Admins RH et Managers. Les employés utilisent l'application mobile.");
     }
     setApiToken(res.token);
+    setApiRefreshToken(res.refreshToken ?? null);
     setToken(res.token);
+    setRefreshToken(res.refreshToken ?? null);
     setUser(res.user);
     try {
       localStorage.setItem('rse_token', res.token);
+      if (res.refreshToken) localStorage.setItem('rse_refresh_token', res.refreshToken);
       localStorage.setItem('rse_user', JSON.stringify(res.user));
     } catch {
       // ignore
@@ -81,9 +110,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const logout = useCallback(() => {
+    const rt = refreshToken;
     clearSession();
+    void ApiAuth.logout(rt);
     showToast('Vous avez été déconnecté', 'default');
-  }, [clearSession, showToast]);
+  }, [clearSession, refreshToken, showToast]);
 
   return (
     <AuthContext.Provider
