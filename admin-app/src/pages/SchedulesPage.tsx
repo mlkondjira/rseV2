@@ -7,7 +7,8 @@ import type { Employee, OrgData, ScheduleDoc, ShiftItem, ShiftSwap } from '../ty
 import { formatDate, getMondayIso } from '../utils/format';
 
 export function SchedulesPage() {
-  const { isManager, isHrAdmin } = useAuth();
+  const { user, isManager, isHrAdmin } = useAuth();
+  const canManage = isHrAdmin || isManager;
   const { showToast } = useToast();
   const [tab, setTab] = useState<'shifts' | 'swaps' | 'documents'>('shifts');
   const [org, setOrg] = useState<OrgData>({ stores: [], departments: [] });
@@ -43,7 +44,7 @@ export function SchedulesPage() {
     try {
       const [orgRes, usersRes] = await Promise.all([
         ApiOrg.get(),
-        isHrAdmin ? ApiUsers.list({ limit: 100 }) : Promise.resolve({ items: [] as Employee[] }),
+        canManage ? ApiUsers.list({ limit: 100 }) : Promise.resolve({ items: [] as Employee[] }),
       ]);
       setOrg(orgRes);
       setUsers(usersRes.items ?? []);
@@ -66,7 +67,7 @@ export function SchedulesPage() {
     } finally {
       setLoading(false);
     }
-  }, [tab, storeId, weekStart, showToast, isHrAdmin]);
+  }, [tab, storeId, weekStart, showToast, canManage]);
 
   useEffect(() => {
     void load();
@@ -76,7 +77,7 @@ export function SchedulesPage() {
     setEditingShift(null);
     setShiftForm({
       userId: users[0]?.id ?? '',
-      storeId: storeId || org.stores[0]?.id || '',
+      storeId: storeId || user?.storeId || org.stores[0]?.id || '',
       date: weekStart,
       startTime: '09:00',
       endTime: '17:00',
@@ -202,7 +203,7 @@ export function SchedulesPage() {
         {tab !== 'swaps' && (
           <input type="date" className="filter-select" value={weekStart} onChange={(e) => setWeekStart(e.target.value)} />
         )}
-        {tab === 'shifts' && isHrAdmin && (
+        {tab === 'shifts' && canManage && (
           <div style={{ marginLeft: 'auto', display: 'flex', gap: 8 }}>
             <button type="button" className="btn btn-outline btn-sm" onClick={() => setImportOpen(true)}>Import CSV</button>
             <button type="button" className="btn btn-primary btn-sm" onClick={openCreateShift}>+ Ajouter shift</button>
@@ -216,11 +217,11 @@ export function SchedulesPage() {
         <div className="card">
           <table className="table">
             <thead>
-              <tr><th>Collaborateur</th><th>Date</th><th>Horaire</th><th>Pause</th><th>Poste / Rayon</th>{isHrAdmin && <th style={{ textAlign: 'right' }}>Actions</th>}</tr>
+              <tr><th>Collaborateur</th><th>Date</th><th>Horaire</th><th>Pause</th><th>Poste / Rayon</th>{canManage && <th style={{ textAlign: 'right' }}>Actions</th>}</tr>
             </thead>
             <tbody>
               {shifts.length === 0 ? (
-                <tr><td colSpan={isHrAdmin ? 6 : 5} style={{ textAlign: 'center', padding: 32, color: 'var(--text-muted)' }}>Aucun shift sur cette semaine</td></tr>
+                <tr><td colSpan={canManage ? 6 : 5} style={{ textAlign: 'center', padding: 32, color: 'var(--text-muted)' }}>Aucun shift sur cette semaine</td></tr>
               ) : (
                 shifts.map((s) => (
                   <tr key={s.id}>
@@ -229,7 +230,7 @@ export function SchedulesPage() {
                     <td style={{ color: 'var(--primary)', fontWeight: 600 }}>{s.startTime.slice(0, 5)} – {s.endTime.slice(0, 5)}</td>
                     <td className="td-muted">{s.breakMinutes} min</td>
                     <td className="td-muted">{s.roleLabel || s.deptName || '—'}</td>
-                    {isHrAdmin && (
+                    {canManage && (
                       <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                         <button type="button" className="btn btn-ghost btn-sm" onClick={() => openEditShift(s)}>Modifier</button>
                         <button type="button" className="btn btn-ghost btn-sm" style={{ color: 'var(--danger)' }} onClick={() => handleDeleteShift(s)}>✕</button>
@@ -268,18 +269,18 @@ export function SchedulesPage() {
         <div className="card">
           <table className="table">
             <thead>
-              <tr><th>Titre</th><th>Semaine</th><th>Statut</th>{isHrAdmin && <th style={{ textAlign: 'right' }}>Actions</th>}</tr>
+              <tr><th>Titre</th><th>Semaine</th><th>Statut</th>{canManage && <th style={{ textAlign: 'right' }}>Actions</th>}</tr>
             </thead>
             <tbody>
               {docs.length === 0 ? (
-                <tr><td colSpan={isHrAdmin ? 4 : 3} style={{ textAlign: 'center', padding: 32, color: 'var(--text-muted)' }}>Aucun document planning</td></tr>
+                <tr><td colSpan={canManage ? 4 : 3} style={{ textAlign: 'center', padding: 32, color: 'var(--text-muted)' }}>Aucun document planning</td></tr>
               ) : (
                 docs.map((d) => (
                   <tr key={d.id}>
                     <td style={{ fontWeight: 600 }}>{d.title || 'Planning'}</td>
                     <td>{formatDate(d.weekStart)}</td>
                     <td><span className="badge badge-neutral">{d.status}</span></td>
-                    {isHrAdmin && (
+                    {canManage && (
                       <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                         {d.status !== 'published' && (
                           <button type="button" className="btn btn-outline btn-sm" onClick={() => handlePublishDoc(d)}>Publier</button>
